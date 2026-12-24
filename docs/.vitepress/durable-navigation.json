@@ -368,6 +368,27 @@
     "chapterTitle": "实践"
   },
   {
+    "chapter": "11",
+    "number": "11.1",
+    "title": "从 1.0.3 到 v1.11.0：Durable 内核演进",
+    "link": "/pi-durable/ch11/section-01",
+    "chapterTitle": "v1.11 演进与远程环境"
+  },
+  {
+    "chapter": "11",
+    "number": "11.2",
+    "title": "Chord v2 深度集成：StoreStorage 与 registryReader",
+    "link": "/pi-durable/ch11/section-02",
+    "chapterTitle": "v1.11 演进与远程环境"
+  },
+  {
+    "chapter": "11",
+    "number": "11.3",
+    "title": "pi-env：远程执行守护进程与中继架构",
+    "link": "/pi-durable/ch11/section-03",
+    "chapterTitle": "v1.11 演进与远程环境"
+  },
+  {
     "chapter": "R",
     "number": "R.1",
     "title": "Harness 与 Conversation API",

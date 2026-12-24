@@ -8,6 +8,9 @@ title: 文档与代码的差异
 
 ---
 
+> **注意事项（v1.11.0 源码复核）**
+> 对照 `v1.11.0`（`a6f957f`）逐项复核本表 16 处差异：**#1**（跨提供商思考块）现已由代码与文档统一为直接丢弃（`transform-messages.ts:128-132`）；**#11**（`requiresThinkingAsText`）文档已更正为无分隔符纯文本；**#8**（`telemetry/README.md`）已补入 `AI_TELEMETRY_SCHEMA` 与 `DURABLE_TELEMETRY_SCHEMA`，但仍误写不存在的 `AGENT_TELEMETRY_SCHEMAS`；**#14**（`mcp.md`）因 `v1.10.0` 新增 `pi.registerPendingNamespace()` 而进一步滞后；其余条目在 `v1.11.0` 中依然成立。详见 [第 8.1 节](/pi-104/ch08/evolution-104-to-111)。
+
 Pi 随附的文档与代码很接近，但并不完全一致；在此提交中仍有十六处差异，而每一处实际运行的都是代码所定义的行为。
 
 

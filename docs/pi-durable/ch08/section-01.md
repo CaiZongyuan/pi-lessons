@@ -8,6 +8,9 @@ title: "Chord 与文档状态"
 
 ---
 
+> **注意事项（v1.11.0 观察范式变更）**
+> 本节保留 `1.0.3` 书稿内容。在 `v1.5.0`–`v1.11.0` 中，`Session.documentState()` 已被移除，`DocumentWatch<T>` 改为跟随文档地址跨退役/重建存续，Chord 也演进为 8.5 万行的跨进程运行时并通过 `StoreStorage` 与 `registryReader` 深度集成；详见 [第 11.1–11.2 节](/pi-durable/ch11/section-01) 与 [Pi Roam 第 1 章](/pi-roam/ch01/chord-kernel)。
+
 > 观察者看到的文档是一系列只读值，每个值都附带产生它的确切编辑操作；存储中没有的内容，观察者永远看不到。
 > 
 > 

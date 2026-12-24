@@ -92,6 +92,12 @@ Pi Durable 1.0.3 · 工程版 · 2026.10。完整收录 10 章、7 节参考资�
 - [10.2 容易踩坑的契约](/pi-durable/ch10/section-02) · 原书第 163 页
 - [10.3 限制与非目标](/pi-durable/ch10/section-03) · 原书第 168 页
 
+## 11 · v1.11 演进与远程环境
+
+- [11.1 从 1.0.3 到 v1.11.0：Durable 内核演进](/pi-durable/ch11/section-01) · v1.11.0
+- [11.2 Chord v2 深度集成：StoreStorage 与 registryReader](/pi-durable/ch11/section-02) · v1.11.0
+- [11.3 pi-env：远程执行守护进程与中继架构](/pi-durable/ch11/section-03) · v1.11.0
+
 ## R · 参考
 
 - [R.1 Harness 与 Conversation API](/pi-durable/reference/section-01) · 原书第 172 页

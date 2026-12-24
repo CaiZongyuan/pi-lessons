@@ -245,6 +245,24 @@
     "chapterTitle": "实验性功能与运维"
   },
   {
+    "title": "从 1.0.4 到 v1.11.0 架构全景演进",
+    "link": "/pi-104/ch08/evolution-104-to-111",
+    "chapter": "8",
+    "chapterTitle": "v1.11 演进与源码对照"
+  },
+  {
+    "title": "pi-schema：无 eval 的 JSON Schema 编译器",
+    "link": "/pi-104/ch08/pi-schema",
+    "chapter": "8",
+    "chapterTitle": "v1.11 演进与源码对照"
+  },
+  {
+    "title": "容器化与 Gondolin 微型虚拟机隔离",
+    "link": "/pi-104/ch08/containerization-gondolin",
+    "chapter": "8",
+    "chapterTitle": "v1.11 演进与源码对照"
+  },
+  {
     "title": "环境变量",
     "link": "/pi-104/reference/environment",
     "page": 185,

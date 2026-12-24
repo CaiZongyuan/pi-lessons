@@ -1,68 +1,44 @@
 # Pi 技术文库
 
-中文启动说明：[README.zh-CN.md](README.zh-CN.md)
+中文说明：[README.zh-CN.md](README.zh-CN.md)
 
-Local-first VitePress reading editions of Pi 1.0.4 and Pi Durable 1.0.3. Both books are complete in this combined project.
+Local-first VitePress technical reading library powered by **pnpm**, **@ui-sdk/vue**, **motion-v**, and **gsap**, covering three complete books synchronized against Pi Monorepo `v1.11.0` (`a6f957f`):
 
-## Run on Windows, macOS or Linux
+- **Pi 1.04 (+ v1.11 evolution)**: 39 reading/reference sections plus preface, 62 diagrams (11 upgraded to pedagogical interactive labs), and Chapter 8 covering `1.0.4 → 1.11.0`, `@earendil-works/pi-schema`, and Containerization/Gondolin.
+- **Pi Durable (+ v1.11 evolution)**: 56 reading/reference sections plus preface, 67 diagrams (12 upgraded to interactive labs), and Chapter 11 covering Durable v1.11 (`sleeping`, signals, deferred/group commits), Chord v2 `StoreStorage`, and the Rust `@earendil-works/pi-env` daemon.
+- **Pi Roam (`v1.11.0`)**: 17 reading/reference sections plus preface and 4 mechanism-level interactive labs covering Chord v2 hot reload, process isolation (55 MiB workers), zero-cookie auth & Radius sharing, Things/World authorization, Code Mode durable parking, sandboxed HTML Widgets, and persistent `pi-env` terminals.
 
-Install a supported Node.js LTS release (Node 20.19+; Node 22/24 recommended). Open a terminal in the extracted folder containing `package.json`:
+## Run locally
 
-```sh
-npm ci --ignore-scripts
-npm run build
-npm run preview
-```
-
-Open http://localhost:4173 on the same computer. For development:
+Install Node.js LTS (`>= 20.19`, Node 22/24 recommended) and `pnpm` (`corepack enable`):
 
 ```sh
-npm run dev
+pnpm install --frozen-lockfile
+pnpm dev
 ```
 
-Use the local address printed by VitePress (normally http://localhost:5173). The ordinary install, build, development and preview commands use Node.js only. Python, Pillow, the original PDF and the optional original-image packs are not needed to run either book. No global Vite installation is required.
+For production build, typecheck, unit tests, and Playwright E2E verification:
 
-## Included content
+```sh
+pnpm prepare:figures
+pnpm typecheck
+pnpm test
+pnpm build
+pnpm preview
+```
 
-- Pi 1.04: 36 reading/reference sections plus opening matter; 62 interactive diagrams; 101 adjustable tables; 60 code blocks
-- Pi Durable: 53 reading/reference sections plus full opening matter; 67 source figures; 94 adjustable text tables; 64 code blocks
-- Two-book landing page, collapsible chapter groups, previous/next links, narrow-screen menu
-- Adjustable table widths with keyboard resizing, reset and long-table expansion; settings stay in the local browser
-- Semantic warning, takeaway, rule, source and explanatory callouts
-- 129 lossless original WebPs, with source comparison for native figures
-- Locally bundled Latin fonts, with system Chinese-font fallbacks
+## Architecture highlights
 
-Dense figures scroll within their own pane rather than shrink labels below readable size. Native Pi Durable SVG geometry/text is source-derived; semantic hotspots expose descriptions through click and keyboard interaction. Where source hatch textures require reconstruction, the figure report records that limitation. These diagrams explain the book; they do not execute code or display live system state.
+- **Wide paper-edition layout with foldable sidebars**: Independent desktop toggles for collapsing the left book directory (`收起目录`) and right page outline (`收起大纲`), persisted in `localStorage`, plus one-click full-width reading inside interactive labs.
+- **Zero unnecessary table/figure scrollbars**: Adaptive column-fit tables (`ResizeObserver` + keyboard/pointer column resizing) and fluid full-width SVG diagrams with optional `1:1` zoom and full-screen lightbox (`@ui-sdk/vue/dialog`).
+- **27 pedagogical interactive labs + WebMCP**: Built with `@ui-sdk/vue`, `motion-v`, and `gsap`, exposing structured `snapshot` / `query` / `act` tools via `document.modelContext` and an inspectable `Agent 视图` drawer.
+- **Lazy figure catalog**: Static figure geometry is split into per-figure JSON files under `docs/public/figure-data/`, keeping the main theme chunk lightweight.
 
-## Source fidelity and version boundaries
+## Original manual sources & license
 
-The supplied Markdown is authoritative for the Chinese prose and code; the PDFs verify figure geometry, captions and callout styles. All original input files remain unchanged. Pi Durable corresponds to 1.0.3 at commit `5b6c792` (2026-10-05); its APIs are experimental. No examples have been silently modernized.
-
-Formatting corrections and PDF-backed recovered callout labels are recorded in `sources/reports/durable-import.json` and `durable-callouts.json`. Source audits compare complete normalized prose, every fenced-code payload, table cells and original image pixels. An original caption or technical ambiguity is preserved rather than guessed.
-
-## Authoring and optional source audits
-
-The main project includes every generated page, runtime WebP, figure catalog, source Markdown, audit report, script and locked dependency definition. Optional original-source archives restore source PNGs for full authoring audits. Merge their `sources/` folders into this project root; do not create a nested project folder.
-
-Node-only runtime asset audit: `npm run check:assets`.
-
-Optional full source checks (Python 3): `npm run check:book` and `npm run check:durable`. These require the matching original-image packs. Re-importing pages: `npm run import:book` or `npm run import:durable`; Pillow is needed for image encoding. Pi Durable vector regeneration additionally requires the original PDF and PyMuPDF, fontTools, NumPy and Pillow (plus Inkscape for optional visual QA). Set `PI_DURABLE_PDF` to the source PDF path, regenerate the two figure catalogs, then run `node scripts/compact_durable_glyphs.mjs` to pool identical outlines. Ordinary readers do not need these authoring tools.
-
-The original uploaded PDFs and ZIPs are excluded from the runnable archive. Native-vector extraction and optional-source delivery are documented in the figure reports. A small Python server remains solely for internal cloud-browser QA; it is not part of the normal startup workflow.
-
-## Original manual sources
-
-Both manuals were publicly released as PDFs by their authors; this repository hosts the Chinese reading editions only:
+The Pi 1.04 and Pi Durable 1.0.3 manuals were publicly released by their authors; this repository hosts the Chinese reading editions along with source-verified v1.11.0 chapters and the Pi Roam volume:
 
 - **Pi Technical Manual** — <https://x.com/calebfahlgren/status/2107199330926899652>
 - **Pi Durable Technical Manual** — <https://x.com/lucataco/status/2107230736403013653>
 
-The original PDFs are not distributed with this repository. All rights to the original manuals remain with their authors; these editions are provided for study purposes.
-
-## Boundaries
-
-The site deploys to GitHub Pages at https://caizongyuan.github.io/pi-lessons/ via GitHub Actions. Book content and source commands are displayed, never executed. See `PROJECT.md` for scope and `QA.md` for verification evidence and limitations.
-
-## License
-
-The build scripts, site code and reading-edition layout in this repository are released under the [MIT License](LICENSE). The original manuals remain the property of their authors.
+Site code, interactive labs, and build scripts are licensed under the [MIT License](LICENSE). Original manual copyrights remain with their respective authors.

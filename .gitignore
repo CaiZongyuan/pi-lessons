@@ -1,14 +1,15 @@
 node_modules/
 docs/.vitepress/cache/
 docs/.vitepress/dist/
-qa/
-*.log
-
-sources/original.txt
-.DS_Store
-
-__pycache__/
 docs/.vitepress/staging/
-
-# Nested input archives are preserved outside the runnable delivery.
-sources/durable/*.zip
+docs/.vitepress/theme/generated/
+docs/public/figure-data/
+qa/
+test-results/
+playwright-report/
+*.log
+.DS_Store
+.references/
+.agents/
+.claude/
+skills-lock.json

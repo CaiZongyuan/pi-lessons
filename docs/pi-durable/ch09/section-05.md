@@ -8,6 +8,9 @@ title: "执行环境"
 
 ---
 
+> **注意事项（v1.11.0 `ExecutionEnv` 与 `pi-env` 演进）**
+> 在 `v1.8.0`–`v1.11.0` 中，`FileSystem` 新增了必选方法 `flushDir()` 及可选的 `listFiles()` / `openFileSearch()`，`WatchChange` 更名为带标签的 `FileChange`；而 `@earendil-works/pi-env` 已成长为完整的 Rust 远程执行、持久化 PTY 与 Radius 后量子中继守护进程，详见 [第 11.3 节](/pi-durable/ch11/section-03)。
+
 > 工具只能通过宿主为每次使用构建的 ExecutionEnv 接触文件和进程，因此对话在哪里运行，由宿主决定，而不是由工具决定。
 > 
 > 
@@ -81,7 +84,7 @@ ExecutionEnv 由 FileSystem 加 Shell 组成，来自 @earendil\-works/pi\-durab
 |路径|absolutePath, joinPath, canonicalPath, exists|
 |读取|readTextFile, readTextLines, openTextLineReader, readBinaryFile, openBinaryReader|
 |写入|writeFile, appendFile, truncateFile, flushFile, renameFile|
-|目录|Alternatives〔原文此处混入该词，疑为提取错误，含义待核〕；fileInfo, listDir, openDirReader, createDir, remove|
+|目录|fileInfo, listDir, openDirReader, createDir, remove|
 |临时内容|createTempDir, createTempFile, cleanup|
 |变更|watch|
 

@@ -9,6 +9,9 @@ originalPage: 166
 
 ---
 
+> **注意事项（v1.11.0 演进提示）**
+> 本节忠实保留 `1.0.4`（`28dcce2`）时的六包实验栈记录。从 `v1.2.0` 起，`pi-server`、`pi-client`、`pi-protocol` 以及 `CA/src/experimental/` 与 `PI_EXPERIMENTAL` 已从主仓库移除，由基于 **Chord v2 + `pi-durable` + `pi-env`** 构建的正式应用 **[Pi Roam](/pi-roam/)** 取代；整体变更对照见 [第 8.1 节](/pi-104/ch08/evolution-104-to-111)。
+
 1\.0\.4 版中的六个软件包勾勒出这样一种 Pi：能够在崩溃后继续工作、在其他机器上运行工具，并通过一个套接字服务多个客户端。稳定版 `pi` 命令没有使用其中任何一个软件包，npm 用户也无法访问将它们连接起来的代码。
 
 

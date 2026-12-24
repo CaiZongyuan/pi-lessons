@@ -3,6 +3,8 @@ name: Deploy to GitHub Pages
 on:
   push:
     branches: [main]
+  pull_request:
+    branches: [main]
   workflow_dispatch:
 
 permissions:
@@ -19,20 +21,31 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
       - uses: actions/setup-node@v4
         with:
           node-version: 22
-          cache: npm
+          cache: pnpm
       - uses: actions/configure-pages@v5
-      - run: npm ci --ignore-scripts
-      - run: npm run build
+        if: github.event_name != 'pull_request'
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm prepare:figures
+      - run: pnpm typecheck
+      - run: pnpm test
+      - run: pnpm build
         env:
           PI_PAGES_BASE: /pi-lessons/
-      - uses: actions/upload-pages-artifact@v3
+      - run: pnpm exec playwright install chromium --with-deps
+      - run: pnpm test:e2e
+        env:
+          PI_PAGES_BASE: /pi-lessons/
+      - if: github.event_name != 'pull_request'
+        uses: actions/upload-pages-artifact@v3
         with:
           path: docs/.vitepress/dist
 
   deploy:
+    if: github.event_name != 'pull_request'
     needs: build
     runs-on: ubuntu-latest
     environment:

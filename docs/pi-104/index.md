@@ -81,6 +81,15 @@ outline: false
 </div>
 
 
+<div class="chapter-title"><span>08</span><h2>v1.11 演进与源码对照</h2></div>
+
+<div class="chapter-contents">
+<a href="/pi-104/ch08/evolution-104-to-111"><span>8.1</span><strong>从 1.0.4 到 v1.11.0 架构全景演进</strong><small>v1.11.0</small><b>→</b></a>
+<a href="/pi-104/ch08/pi-schema"><span>8.2</span><strong>pi-schema：无 eval 的 JSON Schema 编译器</strong><small>v1.11.0</small><b>→</b></a>
+<a href="/pi-104/ch08/containerization-gondolin"><span>8.3</span><strong>容器化与 Gondolin 微型虚拟机隔离</strong><small>v1.11.0</small><b>→</b></a>
+</div>
+
+
 <div class="chapter-title"><span>R</span><h2>参考资料</h2></div>
 
 <div class="chapter-contents">

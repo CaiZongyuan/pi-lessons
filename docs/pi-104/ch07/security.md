@@ -9,6 +9,9 @@ originalPage: 174
 
 ---
 
+> **注意事项（v1.11.0 隔离方案更新）**
+> 本节下方提到的原生 OS `examples/extensions/sandbox/`（`@anthropic-ai/sandbox-runtime`）示例已在 `v1.5.0` 移除；最新四方案隔离矩阵（原生 Docker、Docker Sandboxes 代理密钥替换、NVIDIA OpenShell 与 Gondolin `0.14.0` QEMU 微型虚拟机）见 [第 8.3 节](/pi-104/ch08/containerization-gondolin)。
+
 Pi 使用你的账户权限运行每一次工具调用，不会请求批准。项目信任决定一个文件夹中的哪些文件可以配置 Pi；它并不决定 Pi 启动后模型可以做什么。
 
 

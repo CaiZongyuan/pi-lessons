@@ -1,0 +1,121 @@
+[
+  {
+    "chapter": "1",
+    "number": "1.1",
+    "title": "契约、宿主、工厂原则与对象生命周期",
+    "link": "/pi-roam/ch01/chord-kernel",
+    "chapterTitle": "Chord 运行时底座"
+  },
+  {
+    "chapter": "1",
+    "number": "1.2",
+    "title": "Delta 增量、SQLite 缓存表与 tx.check 原子决策",
+    "link": "/pi-roam/ch01/chord-store-delta",
+    "chapterTitle": "Chord 运行时底座"
+  },
+  {
+    "chapter": "1",
+    "number": "1.3",
+    "title": "Wire v5 流控中继与四阶段热重载",
+    "link": "/pi-roam/ch01/chord-wire-reload",
+    "chapterTitle": "Chord 运行时底座"
+  },
+  {
+    "chapter": "2",
+    "number": "2.1",
+    "title": "CLI、Supervisor、Server 与 55 MiB 会话 Worker",
+    "link": "/pi-roam/ch02/process-topology",
+    "chapterTitle": "进程拓扑与零 Cookie 安全"
+  },
+  {
+    "chapter": "2",
+    "number": "2.2",
+    "title": "零 Cookie 令牌认证、Secrets 密钥库与双层策略",
+    "link": "/pi-roam/ch02/auth-secrets-config",
+    "chapterTitle": "进程拓扑与零 Cookie 安全"
+  },
+  {
+    "chapter": "2",
+    "number": "2.3",
+    "title": "通过 Radius 的跨网共享与通道绑定认证",
+    "link": "/pi-roam/ch02/radius-sharing",
+    "chapterTitle": "进程拓扑与零 Cookie 安全"
+  },
+  {
+    "chapter": "3",
+    "number": "3.1",
+    "title": "工作区树、Thing 继承覆盖与协同共享文本",
+    "link": "/pi-roam/ch03/things-model",
+    "chapterTitle": "Things 层与 World 引擎"
+  },
+  {
+    "chapter": "3",
+    "number": "3.2",
+    "title": "角色阶梯、Rule (c) 封顶与 World 内存权限引擎",
+    "link": "/pi-roam/ch03/roles-world-engine",
+    "chapterTitle": "Things 层与 World 引擎"
+  },
+  {
+    "chapter": "4",
+    "number": "4.1",
+    "title": "会话工作区、期望/观测分离与路由门控",
+    "link": "/pi-roam/ch04/sessions-workers",
+    "chapterTitle": "会话、Harness 与 Code Mode"
+  },
+  {
+    "chapter": "4",
+    "number": "4.2",
+    "title": "Acting/Shaping 扩展与 QuickJS 持久化重放",
+    "link": "/pi-roam/ch04/harness-codemode",
+    "chapterTitle": "会话、Harness 与 Code Mode"
+  },
+  {
+    "chapter": "4",
+    "number": "4.3",
+    "title": "对话流虚拟化渲染与派生全文搜索",
+    "link": "/pi-roam/ch04/transcript-search",
+    "chapterTitle": "会话、Harness 与 Code Mode"
+  },
+  {
+    "chapter": "5",
+    "number": "5.1",
+    "title": "三端 Facet、拷贝式契约边界与六大必需插件",
+    "link": "/pi-roam/ch05/plugin-architecture",
+    "chapterTitle": "插件生态与热重载闭环"
+  },
+  {
+    "chapter": "5",
+    "number": "5.2",
+    "title": "插件来源管理、排他变更队列与 Apply/Restart 边界",
+    "link": "/pi-roam/ch05/sources-apply-loop",
+    "chapterTitle": "插件生态与热重载闭环"
+  },
+  {
+    "chapter": "6",
+    "number": "6.1",
+    "title": "页面宿主、Hold 驻留、Apps 路由与三大 UI 扩展点",
+    "link": "/pi-roam/ch06/page-apps-extensions",
+    "chapterTitle": "页面宿主、Apps、Widgets 与终端"
+  },
+  {
+    "chapter": "6",
+    "number": "6.2",
+    "title": "沙箱 HTML Widgets 与 pi-env 持久化终端",
+    "link": "/pi-roam/ch06/widgets-terminals",
+    "chapterTitle": "页面宿主、Apps、Widgets 与终端"
+  },
+  {
+    "chapter": "R",
+    "number": "R.1",
+    "title": "CLI 命令、标志与跨平台路径规范",
+    "link": "/pi-roam/reference/cli-and-paths",
+    "chapterTitle": "参考资料"
+  },
+  {
+    "chapter": "R",
+    "number": "R.2",
+    "title": "v1 API 入口、44 个内置插件与性能约束",
+    "link": "/pi-roam/reference/api-and-plugins",
+    "chapterTitle": "参考资料"
+  }
+]

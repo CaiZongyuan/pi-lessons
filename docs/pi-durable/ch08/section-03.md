@@ -8,6 +8,9 @@ title: "智能体事件"
 
 ---
 
+> **警告（v1.5.0+ 已移除）**
+> 本节介绍的实验性 `watchEvents()` / `AgentEventStream` 子系统（原规范 §9.4）已在 **`v1.5.0` 彻底移除**。在 `v1.11.0` 中请改用窗口化状态观察 `Conversation.watch()`、`ConversationTranscript` 与同步 `observeConversation()`，详见 [第 11.1 节](/pi-durable/ch11/section-01)。
+
 > 一个实验性适配器把每次提交转换为一批编码智能体事件：快照是状态，每一批事件都是对该状态的一次变更。
 > 
 > 

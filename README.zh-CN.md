@@ -1,67 +1,40 @@
-# Pi 技术文库 · 本地运行
+# Pi 技术文库 · 中文阅读版
 
-这个主压缩包已包含 Pi 1.04 和 Pi Durable 两本完整网站。只下载并解压主包即可运行，不需要下载原图包，也不需要 Python。
+基于 **pnpm + VitePress + `@ui-sdk/vue` + `motion-v` / `gsap`** 构建的本地优先中文技术阅读站点，完整收录三本技术书并对照最新 Pi Monorepo **`v1.11.0`**（提交 `a6f957f`）源码持续更新：
 
-## 启动
+- **Pi 1.04（含 v1.11 演进）**：8 章 + 参考资料（39 个小节 + 导读）、62 幅图解（含 11 个交互实验室），新增第 8 章覆盖 `1.0.4 → 1.11.0` 全景演进、`@earendil-works/pi-schema` 无 `eval` 编译器与 Gondolin/容器隔离。
+- **Pi Durable（含 v1.11 演进）**：11 章 + 参考资料（56 个小节 + 导读）、67 幅图解（含 12 个交互实验室），新增第 11 章覆盖 `sleeping`/信号/组提交/延迟提交、Chord v2 `StoreStorage` 集成与 Rust `@earendil-works/pi-env` 远程守护进程。
+- **Pi Roam（`v1.11.0` 新书）**：6 章 + 参考资料（17 个小节 + 导读）与 4 个机制级交互实验室，深度拆解 Chord 四阶段热重载、55 MiB Worker 进程隔离、零 Cookie 令牌安全、Radius 共享、Things/World 权限引擎、Code Mode 审批休眠、不透明源 HTML Widgets 与持久化终端。
 
-1. 安装 Node.js LTS（最低 20.19，推荐 22 或 24）。
-2. 克隆本仓库（或解压发布压缩包），在含 `package.json` 的文件夹中打开终端。
-3. 依次运行：
+## 本地运行与构建
 
-```sh
-npm ci --ignore-scripts
-npm run build
-npm run preview
-```
-
-然后在同一台电脑的浏览器打开 http://localhost:4173 。停止时在终端按 Ctrl+C。
-
-编辑开发模式：
+需要 Node.js LTS（`>= 20.19`，推荐 22/24）与 `pnpm`：
 
 ```sh
-npm run dev
+pnpm install --frozen-lockfile
+pnpm dev
 ```
 
-打开终端打印的本地地址，通常是 http://localhost:5173 。不要把源文件直接拖进浏览器。
+完整构建、类型检查与测试：
 
-## 本次新增
+```sh
+pnpm prepare:figures
+pnpm typecheck
+pnpm test
+pnpm build
+pnpm preview
+```
 
-- Pi Durable：10 章、7 节参考资料及完整开篇，共 53 个阅读/参考小节
-- 64 个代码块、94 张可调整列宽的正文表格
-- 66 幅原生 SVG 交互图，保留可放大的组合封面原图；67 张原图均可对照
-- 图中可点击节点、用方向键切换；“读取图中文字”提供可选择和复制的原始标签
-- 手机宽度下使用“书籍目录”，宽图和宽表在各自区域内横向滚动
-- Pi 1.04 的正文和原有图片保持不变
+所有开发、构建、资产校验与测试均纯 Node.js / pnpm 驱动，不再依赖 Python 或历史导出脚本。
 
-## 已处理的格式问题
+## 阅读与交互特性
 
-修复冗余粗体分隔符、中文标点邻接导致粗体标记外露、表格类型联合符号误分列、空引用尾行；依据 PDF 恢复 4 个缺失的提示标签，并对应原书呈现警告、规则和来源。没有改写示例代码或猜测技术结论。
+- **宽幅桌面排版与双侧可折叠**：桌面端支持独立折叠左侧「书籍目录」与右侧「本页目录」（自动记住偏好），交互实验室内置一键「全宽阅读」，彻底消除宽屏大面积留白与多余表格滚动条。
+- **自适应列宽表格与矢量原图**：表格列宽随容器动态适配（无冗余垂直/横向滚动条），保留拖拽与方向键微调；矢量图默认全宽自适应，支持 1:1 比例切换与全屏原图灯箱。
+- **27 个教学交互实验室 + 全局检索 + WebMCP**：按 `Ctrl/⌘ + K` 跨三本书检索章节、图解与术语；内置「Agent 视图」抽屉实时检查页面向浏览器 Agent 暴露的 `@ui-sdk/vue` 控件快照。
 
-原书图表与正文存在一处 JSONL 查询耗时 `0.45 / 0.44 μs` 差异，两处原值均保留并记录。原始 PDF 使用轮廓字体，因此保留其字形，同时提供可复制文字。少量斜线纹理由 SVG 线条重建；组合封面保留原图。
+## 部署与许可
 
-## 原图与校验
+站点通过 GitHub Actions 自动完成类型检查、单元测试、构建与 Playwright E2E 验证后部署至 GitHub Pages：<https://caizongyuan.github.io/pi-lessons/>。
 
-`pi-durable-originals-1.zip` 和 `pi-durable-originals-2.zip` 仅供后续编辑/原始资料复核。将其中 `sources/` 合并到主项目根目录即可；它们不影响日常运行。Pi 1.04 的原始 PNG 仍使用之前提供的两份原图包。
-
-`npm run check:assets` 使用 Node 校验所有 129 张运行时 WebP。
-
-完整源码复核需 Python 和对应原图包：`npm run check:book`、`npm run check:durable`。普通启动不调用这些 Python 检查。
-
-## 原文来源
-
-两本手册的原始 PDF 由作者公开发布，本仓库只提供中文翻译：
-
-- **Pi Technical Manual** — <https://x.com/calebfahlgren/status/2107199330926899652>
-- **Pi Durable Technical Manual** — <https://x.com/lucataco/status/2107230736403013653>
-
-原 PDF 不随本仓库分发。翻译内容版权归原作者所有，此处仅作学习交流。
-
-## 验证范围
-
-已进行完整文字/代码/表格/原图校验、独立复核、桌面与 390 CSS 像素窄屏浏览器检查，以及全新解压后的安装、构建、预览和开发启动测试。窄屏验证是云端 Chromium 中的响应式视口，并非实机手机；未在真实 Windows 机器上运行，但正常启动链路只依赖跨平台 Node.js。
-
-站点通过 GitHub Actions 自动部署到 GitHub Pages：<https://caizongyuan.github.io/pi-lessons/> 。详细证据见 `QA.md`。
-
-## 许可
-
-本仓库的构建脚本、站点代码与排版实现遵循 [MIT](LICENSE)；原手册内容版权归原作者所有。
+站点代码、交互组件与构建脚本遵循 [MIT](LICENSE) 许可；Pi 1.04 与 Pi Durable 原版手册版权归原作者所有。
