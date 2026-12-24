@@ -1,18 +1,8 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref, useId } from 'vue'
-import { withBase } from 'vitepress'
 import { Button } from '@ui-sdk/vue/button'
 import { Toggle } from '@ui-sdk/vue/toggle'
 import { Collapsible, CollapsiblePanel, CollapsibleTrigger } from '@ui-sdk/vue/collapsible'
-import {
-  Dialog,
-  DialogBackdrop,
-  DialogClose,
-  DialogContent,
-  DialogDescription,
-  DialogTitle,
-  DialogTrigger,
-} from '@ui-sdk/vue/dialog'
 import figureMeta from '../generated/figure-meta.json'
 import {
   loadDurableGlyphs,
@@ -20,6 +10,7 @@ import {
   safeFigureId,
   type FigureDetailData,
 } from '../lib/figure-loader'
+import { useI18n } from '../lib/i18n'
 import { getLabComponent, getLabEntry } from '../labs/registry'
 import InteractiveFigureShell from './InteractiveFigureShell.vue'
 
@@ -56,13 +47,12 @@ const rootRef = ref<HTMLElement | null>(null)
 const detail = ref<FigureDetailData | null>(null)
 const glyphs = ref<Record<string, string>>({})
 const active = ref<string | null>(null)
-const originalZoom = ref(false)
 const vectorNativeZoom = ref(false)
+const { t } = useI18n()
 let observer: IntersectionObserver | null = null
 
 const nodes = computed<any[]>(() => detail.value?.nodes || [])
 const picked = computed(() => nodes.value.find((n: any) => n.id === active.value))
-const image = computed(() => withBase(fig.value?.image || ''))
 const split = (s: unknown) => String(s || '').split('\n')
 
 async function ensureDetailLoaded() {
@@ -171,7 +161,6 @@ function key(e: KeyboardEvent, n: any) {
     :caption="fig.caption"
     :show-caption="showCaption"
     :caption-id="captionId"
-    :image="fig.image"
     :notes="fig.notes"
     :source-text="fig.sourceText"
     :badge="labEntry.badge"
@@ -335,7 +324,7 @@ function key(e: KeyboardEvent, n: any) {
               <strong>{{ String(picked.label).split('\n')[0] || picked.ariaLabel || picked.id }}</strong>
               <p>{{ picked.detail || String(picked.label).replaceAll('\n', ' · ') }}</p>
             </template>
-            <p v-else>图中结构与原书对应。选择节点可逐项阅读，原始图片保留在下方。</p>
+            <p v-else>图中结构与原书对应。选择节点可逐项阅读，方向键可快速切换。</p>
           </div>
         </template>
         <div v-else class="figure-lazy-fallback">
@@ -515,24 +504,30 @@ function key(e: KeyboardEvent, n: any) {
           </g>
         </svg>
       </div>
-      <div v-else class="figure-placeholder" :style="{ aspectRatio: `${fig.width || 960} / ${fig.height || 400}` }">
-        <img :src="image" :alt="fig.title" loading="lazy" />
+      <div v-else class="figure-placeholder">
+        <Button @click="ensureDetailLoaded">{{ t.labModeStatic }}</Button>
       </div>
       <div class="node-explanation" aria-live="polite">
         <template v-if="picked">
           <strong>{{ String(picked.label).split('\n')[0] || picked.ariaLabel || picked.id }}</strong>
           <p>{{ picked.detail || String(picked.label).replaceAll('\n', ' · ') }}</p>
         </template>
-        <p v-else>图中结构与原书对应。选择节点可逐项阅读，原始图片保留在下方。</p>
+        <p v-else>选择图中节点可逐项查看说明，方向键可快速切换。</p>
       </div>
     </template>
 
-    <div v-else class="original-diagram" :class="{ 'zoom-original': originalZoom }">
-      <Button class="original-zoom" @click="originalZoom = !originalZoom">
-        {{ originalZoom ? '适应宽度' : '按原始尺寸查看' }}
-      </Button>
-      <img :src="image" :alt="fig.title" loading="lazy" />
-      <p v-if="fig.reason" class="figure-help">{{ fig.reason }}</p>
+    <div v-else class="native-crash-overview" role="group" :aria-label="fig.title">
+      <div class="crash-grid">
+        <div class="crash-lane">
+          <span class="pi-chip blue">Before SIGKILL</span>
+          <p><code>deploy</code> 工具已执行第 1–6 / 10 步并分批提交进度日志；<code>fetch_report</code>（<code>replay: "safe"</code>）同步运行中。</p>
+        </div>
+        <div class="pi-crash-line">SIGKILL / 进程强杀</div>
+        <div class="crash-lane">
+          <span class="pi-chip teal">Reopen + resume()</span>
+          <p>新进程读取持久化检查点：<code>deploy</code>（<code>unsafe</code>）保留 6 行输出并合成 <code>interrupted</code>；<code>fetch_report</code>（<code>safe</code>）安全从头重跑，对话零丢失。</p>
+        </div>
+      </div>
     </div>
 
     <figcaption v-if="fig.caption && showCaption !== false">{{ fig.caption }}</figcaption>
@@ -541,8 +536,8 @@ function key(e: KeyboardEvent, n: any) {
     </ul>
 
     <Collapsible v-if="fig.sourceText" class="figure-text">
-      <CollapsibleTrigger>
-        <span>读取图中文字</span>
+      <CollapsibleTrigger :aria-label="`${fig.title} · ${t.readSourceText}`">
+        <span>{{ t.readSourceText }}</span>
         <span aria-hidden="true">▾</span>
       </CollapsibleTrigger>
       <CollapsiblePanel hidden-until-found>
@@ -550,41 +545,17 @@ function key(e: KeyboardEvent, n: any) {
       </CollapsiblePanel>
     </Collapsible>
 
-    <p class="book-figure-source">
-      {{ fig.source }}<template v-if="fig.page"> · 原书第 {{ fig.page }} 页</template>
-    </p>
-
-    <div class="figure-footer-bar">
-      <Collapsible v-if="fig.kind !== 'original'" class="source-comparison">
-        <CollapsibleTrigger>
-          <span>对照原始图片</span>
-          <span aria-hidden="true">▾</span>
-        </CollapsibleTrigger>
-        <CollapsiblePanel hidden-until-found>
-          <img :src="image" :alt="`${fig.title}，原始图片`" loading="lazy" />
-        </CollapsiblePanel>
-      </Collapsible>
-
-      <Dialog>
-        <DialogTrigger class="lightbox-btn">全屏原图灯箱</DialogTrigger>
-        <DialogBackdrop />
-        <DialogContent class="pi-lightbox-dialog" initial-focus="content">
-          <div class="lightbox-head">
-            <div>
-              <DialogTitle>{{ fig.label }} · {{ fig.title }}</DialogTitle>
-              <DialogDescription>{{ fig.source }}</DialogDescription>
-            </div>
-            <div class="lightbox-actions">
-              <a :href="image" target="_blank" rel="noopener" class="full-image-link">新标签页查看 ↗</a>
-              <DialogClose>关闭</DialogClose>
-            </div>
-          </div>
-          <div class="lightbox-stage">
-            <img :src="image" :alt="`${fig.title}，全尺寸原图`" />
-          </div>
-        </DialogContent>
-      </Dialog>
-    </div>
+    <Collapsible v-if="fig.source" class="figure-text">
+      <CollapsibleTrigger :aria-label="`${fig.title} · ${t.sourcesLabel}`">
+        <span>{{ t.sourcesLabel }}</span>
+        <span aria-hidden="true">▾</span>
+      </CollapsibleTrigger>
+      <CollapsiblePanel hidden-until-found>
+        <p class="book-figure-source">
+          {{ fig.source }}<template v-if="fig.page"> · P. {{ fig.page }}</template>
+        </p>
+      </CollapsiblePanel>
+    </Collapsible>
   </figure>
 
   <div v-else class="figure-missing" role="alert">图示 {{ id }} 尚未加载。</div>
@@ -664,18 +635,27 @@ function key(e: KeyboardEvent, n: any) {
 }
 .figure-placeholder {
   width: 100%;
-  max-height: 520px;
-  overflow: hidden;
+  padding: 20px;
   display: flex;
   align-items: center;
   justify-content: center;
   background: #faf7f2;
-  border: 1px solid var(--line);
+  border: 1px dashed var(--line);
 }
-.figure-placeholder img {
-  display: block;
-  width: 100%;
-  height: auto;
+.native-crash-overview {
+  padding: 14px;
+  border: 1px solid var(--line);
+  background: #faf7f2;
+}
+.crash-grid {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.crash-lane p {
+  margin: 6px 0 0;
+  font-size: 13.5px;
+  line-height: 1.7;
 }
 .figure-lazy-fallback {
   padding: 18px;

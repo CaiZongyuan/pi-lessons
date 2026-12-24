@@ -18,7 +18,9 @@ import {
   ScrollAreaViewport,
 } from '@ui-sdk/vue/scroll-area'
 import { getWebMcpAgent } from '../lib/webmcp'
+import { useI18n } from '../lib/i18n'
 
+const { t } = useI18n()
 const open = ref(false)
 const snapshotJson = ref('[]')
 const controlCount = ref(0)
@@ -55,28 +57,28 @@ async function copySnapshot() {
 
 <template>
   <Drawer v-model:open="open" side="right">
-    <DrawerTrigger class="agent-trigger" aria-label="打开 WebMCP Agent 视图透视抽屉">
-      Agent 视图
+    <DrawerTrigger class="agent-trigger" :aria-label="t.agentAria">
+      {{ t.agentTrigger }}
     </DrawerTrigger>
     <DrawerBackdrop />
     <DrawerContent initial-focus="content">
       <div class="drawer-head">
         <div>
-          <DrawerTitle>WebMCP Agent 视图（snapshot）</DrawerTitle>
+          <DrawerTitle>{{ t.agentTitle }}</DrawerTitle>
           <DrawerDescription>
-            当前页面向浏览器 Agent 暴露的结构化控件树（{{ controlCount }} 个活跃组件），可通过 snapshot / query / act 操控。
+            {{ t.agentDescPrefix }}{{ controlCount }}{{ t.agentDescSuffix }}
           </DrawerDescription>
         </div>
-        <DrawerClose>关闭</DrawerClose>
+        <DrawerClose>{{ t.close }}</DrawerClose>
       </div>
 
       <div class="drawer-actions">
-        <Button @click="refreshSnapshot">刷新快照</Button>
-        <Button @click="copySnapshot">{{ copied ? '已复制 JSON' : '复制快照 JSON' }}</Button>
+        <Button @click="refreshSnapshot">{{ t.agentRefresh }}</Button>
+        <Button @click="copySnapshot">{{ copied ? t.agentCopied : t.agentCopy }}</Button>
       </div>
 
       <ScrollArea class="drawer-scroll">
-        <ScrollAreaViewport role="region" aria-label="Agent 快照 JSON 列表">
+        <ScrollAreaViewport role="region" :aria-label="t.agentTitle">
           <ScrollAreaContent>
             <pre class="pi-code-mini">{{ snapshotJson }}</pre>
           </ScrollAreaContent>

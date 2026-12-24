@@ -5,48 +5,40 @@ import { fileURLToPath } from 'node:url'
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 const publicDir = path.join(root, 'docs/public')
 const metaPath = path.join(root, 'docs/.vitepress/theme/generated/figure-meta.json')
-const manualFiguresPath = path.join(root, 'docs/.vitepress/theme/components/figures.ts')
+const figureDataDir = path.join(publicDir, 'figure-data')
 
 if (!fs.existsSync(metaPath)) {
   throw new Error('Missing docs/.vitepress/theme/generated/figure-meta.json; run `pnpm prepare:figures` first.')
 }
 
-const referenced = new Set()
+const faviconPath = path.join(publicDir, 'favicon.svg')
+if (!fs.existsSync(faviconPath)) {
+  throw new Error('Missing docs/public/favicon.svg')
+}
+
 const meta = JSON.parse(fs.readFileSync(metaPath, 'utf8'))
+const safeId = (id) => String(id).replace(/[^a-zA-Z0-9._-]/g, '_')
+const missing = []
 for (const entry of meta) {
-  if (entry.image) referenced.add(entry.image.replace(/^\//, ''))
-}
-
-if (fs.existsSync(manualFiguresPath)) {
-  const src = fs.readFileSync(manualFiguresPath, 'utf8')
-  for (const m of src.matchAll(/image:\s*'([^']+)'/g)) {
-    referenced.add(`figures/${m[1]}`)
-  }
-}
-
-let missing = []
-for (const rel of referenced) {
-  const full = path.join(publicDir, rel)
-  if (!fs.existsSync(full) || fs.statSync(full).size === 0) {
-    missing.push(rel)
-  }
+  const detailPath = path.join(figureDataDir, `${safeId(entry.id)}.json`)
+  if (!fs.existsSync(detailPath)) missing.push(entry.id)
 }
 if (missing.length) {
-  throw new Error(`Missing committed figure assets:\n  - ${missing.join('\n  - ')}`)
+  throw new Error(`Missing lazy figure JSON payloads: ${missing.join(', ')}`)
 }
 
-const leftoverPngs = []
-function scanForPng(dir) {
+const staleRaster = []
+function scanRaster(dir) {
   if (!fs.existsSync(dir)) return
   for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
     const full = path.join(dir, entry.name)
-    if (entry.isDirectory()) scanForPng(full)
-    else if (entry.name.endsWith('.png')) leftoverPngs.push(path.relative(root, full))
+    if (entry.isDirectory()) scanRaster(full)
+    else if (/\.(?:png|webp|jpe?g)$/i.test(entry.name)) staleRaster.push(path.relative(root, full))
   }
 }
-scanForPng(path.join(publicDir, 'figures'))
-if (leftoverPngs.length) {
-  throw new Error(`Unconverted PNG assets found under docs/public/figures:\n  - ${leftoverPngs.join('\n  - ')}`)
+scanRaster(publicDir)
+if (staleRaster.length) {
+  throw new Error(`Unexpected legacy raster figure scans under docs/public:\n  - ${staleRaster.join('\n  - ')}`)
 }
 
-console.log(`Verified ${referenced.size} committed WebP figure assets under docs/public (zero missing, zero PNG).`)
+console.log(`Verified ${meta.length} lazy vector figure payloads and clean docs/public assets (zero legacy raster scans).`)

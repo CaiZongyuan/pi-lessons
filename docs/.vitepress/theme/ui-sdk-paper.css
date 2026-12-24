@@ -1,7 +1,6 @@
 @import "@ui-sdk/core/layer.css";
 
-/* Paper-edition semantic palette aligned with Pi 1.04 & Pi Durable PDFs.
-   Explicit color-scheme: light prevents dark-OS inversion on ivory paper. */
+/* Explicit color-scheme: light prevents dark-OS inversion on ivory paper. */
 :root {
   color-scheme: light;
   --ui-background: #faf7f2;

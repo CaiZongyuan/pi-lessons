@@ -5,9 +5,12 @@ import { nextTick, ref } from 'vue'
 
 vi.mock('vitepress', () => ({
   withBase: (p: string) => p,
-  useRoute: () => ({ path: '/pi-104/ch03/agent-loop' }),
+  useRoute: () => ({ path: '/pi-agent/ch03/agent-loop' }),
   useRouter: () => ({ go: vi.fn() }),
-  useData: () => ({ page: ref({ relativePath: 'pi-104/ch03/agent-loop.md' }) }),
+  useData: () => ({
+    lang: ref('en-US'),
+    page: ref({ relativePath: 'pi-agent/ch03/agent-loop.md' }),
+  }),
 }))
 
 import AdjustableTable from '../docs/.vitepress/theme/components/AdjustableTable.vue'
@@ -16,6 +19,7 @@ import InteractiveFigureShell from '../docs/.vitepress/theme/components/Interact
 import LibraryCommandPalette from '../docs/.vitepress/theme/components/LibraryCommandPalette.vue'
 import ManualFigure from '../docs/.vitepress/theme/components/ManualFigure.vue'
 import SidebarToggle from '../docs/.vitepress/theme/components/SidebarToggle.vue'
+import SourceDisclosure from '../docs/.vitepress/theme/components/SourceDisclosure.vue'
 
 const wrappers: Array<{ unmount: () => void }> = []
 const agent = createAgent()
@@ -49,16 +53,16 @@ describe('Global ui-sdk reading infrastructure & WebMCP compliance', () => {
     unregister()
   })
 
-  it('InteractiveFigureShell exposes named view switcher, collapsible comparison, and lightbox dialog', async () => {
+  it('InteractiveFigureShell exposes view switcher and default-collapsed source disclosure without raster lightbox', async () => {
     const wrapper = mount(InteractiveFigureShell, {
       attachTo: document.body,
       props: {
         id: '3.1',
         label: 'FIG. 3.1',
-        title: '嵌套循环测试',
-        image: '/figures/fig-3.1.webp',
+        title: 'Nested Loop Test',
+        source: 'packages/agent/src/agent-loop.ts',
         hasStaticView: true,
-        badge: '交互模拟',
+        badge: 'Interactive · P1',
       },
       slots: {
         default: '<div class="demo-slot">Interactive Body</div>',
@@ -68,20 +72,41 @@ describe('Global ui-sdk reading infrastructure & WebMCP compliance', () => {
     wrappers.push(wrapper)
     await nextTick()
 
+    expect(wrapper.find('img').exists()).toBe(false)
     const comps = activeSnapshot()
     for (const c of comps) {
       expect(c.label, `${c.component} ${c.ref} has no accessible name`).toBeTruthy()
     }
     const labels = comps.map((c) => c.label)
-    expect(labels).toContain('嵌套循环测试 视图模式')
-    expect(labels).toContain('全屏原图灯箱')
+    expect(labels).toContain('Nested Loop Test Interactive Lab')
+    expect(labels).toContain('Nested Loop Test · Sources & References')
 
     const res = await agent.act({
-      steps: [{ ref: '嵌套循环测试 视图模式', action: 'setValue', args: ['静态原图结构'] }],
+      steps: [{ ref: 'Nested Loop Test Interactive Lab', action: 'setValue', args: ['Static Diagram'] }],
     })
     expect(res.ok, res.error?.message).toBe(true)
     await nextTick()
     expect(wrapper.find('.static-slot').exists()).toBe(true)
+  })
+
+  it('SourceDisclosure defaults to collapsed and opens cleanly via agent act()', async () => {
+    const wrapper = mount(SourceDisclosure, {
+      attachTo: document.body,
+      props: { label: 'Section 1.1' },
+      slots: { default: '<p>packages/agent/src/agent-loop.ts:163</p>' },
+    })
+    wrappers.push(wrapper)
+    await nextTick()
+
+    const trigger = wrapper.find('[data-slot="collapsible-trigger"]')
+    expect(trigger.attributes('aria-expanded')).toBe('false')
+
+    const res = await agent.act({
+      steps: [{ ref: 'Section 1.1 · Sources & References', action: 'open' }],
+    })
+    expect(res.ok, res.error?.message).toBe(true)
+    await nextTick()
+    expect(trigger.attributes('aria-expanded')).toBe('true')
   })
 
   it('LibraryCommandPalette exposes named Dialog trigger and renders searchable groups', async () => {
@@ -93,23 +118,23 @@ describe('Global ui-sdk reading infrastructure & WebMCP compliance', () => {
     for (const c of comps) {
       expect(c.label, `${c.component} ${c.ref} has no accessible name`).toBeTruthy()
     }
-    expect(comps.some((c) => (c.label ?? '').includes('检索全站章节'))).toBe(true)
+    expect(comps.some((c) => (c.label ?? '').includes('Search all books'))).toBe(true)
   })
 
-  it('GlossaryHoverBar renders contextual concept hover links', async () => {
+  it('GlossaryHoverBar renders localized concept hover links', async () => {
     const wrapper = mount(GlossaryHoverBar, { attachTo: document.body })
     wrappers.push(wrapper)
     await nextTick()
-    expect(wrapper.text()).toContain('Steering 队列')
+    expect(wrapper.text()).toContain('Steering Queue')
     expect(wrapper.text()).toContain('agent_settled vs agent_end')
   })
 
   it('AdjustableTable exposes named toolbar controls to agent', async () => {
     const wrapper = mount(AdjustableTable, {
       attachTo: document.body,
-      props: { id: 't1', title: '工具列表' },
+      props: { id: 't1', title: 'Tool List' },
       slots: {
-        default: '<table><thead><tr><th>名称</th><th>说明</th></tr></thead><tbody><tr><td>read</td><td>读文件</td></tr></tbody></table>',
+        default: '<table><thead><tr><th>Name</th><th>Description</th></tr></thead><tbody><tr><td>read</td><td>Read file</td></tr></tbody></table>',
       },
     })
     wrappers.push(wrapper)
@@ -120,7 +145,7 @@ describe('Global ui-sdk reading infrastructure & WebMCP compliance', () => {
       expect(c.label, `${c.component} ${c.ref} has no accessible name`).toBeTruthy()
     }
     const toggleRes = await agent.act({
-      steps: [{ ref: '工具列表 切换宽视图', action: 'toggle' }],
+      steps: [{ ref: 'Tool List Expand table', action: 'toggle' }],
     })
     expect(toggleRes.ok, toggleRes.error?.message).toBe(true)
     await nextTick()
@@ -152,23 +177,26 @@ describe('Global ui-sdk reading infrastructure & WebMCP compliance', () => {
 
     const comps = activeSnapshot()
     const labels = comps.map((c) => c.label)
-    expect(labels).toContain('切换左侧书籍目录')
-    expect(labels).toContain('切换右侧本页大纲')
+    expect(labels).toContain('Toggle left book navigation sidebar')
+    expect(labels).toContain('Toggle right page outline')
 
-    const leftRes = await agent.act({ steps: [{ ref: '切换左侧书籍目录', action: 'toggle' }] })
+    const leftRes = await agent.act({
+      steps: [{ ref: 'Toggle left book navigation sidebar', action: 'toggle' }],
+    })
     expect(leftRes.ok, leftRes.error?.message).toBe(true)
     await nextTick()
     expect(document.documentElement.classList.contains('sidebar-hidden')).toBe(true)
     expect(document.documentElement.classList.contains('aside-hidden')).toBe(false)
 
-    const rightRes = await agent.act({ steps: [{ ref: '切换右侧本页大纲', action: 'toggle' }] })
+    const rightRes = await agent.act({
+      steps: [{ ref: 'Toggle right page outline', action: 'toggle' }],
+    })
     expect(rightRes.ok, rightRes.error?.message).toBe(true)
     await nextTick()
     expect(document.documentElement.classList.contains('aside-hidden')).toBe(true)
 
-    // Restore clean state
-    await agent.act({ steps: [{ ref: '切换左侧书籍目录', action: 'toggle' }] })
-    await agent.act({ steps: [{ ref: '切换右侧本页大纲', action: 'toggle' }] })
+    await agent.act({ steps: [{ ref: 'Toggle left book navigation sidebar', action: 'toggle' }] })
+    await agent.act({ steps: [{ ref: 'Toggle right page outline', action: 'toggle' }] })
     await nextTick()
     expect(document.documentElement.classList.contains('sidebar-hidden')).toBe(false)
     expect(document.documentElement.classList.contains('aside-hidden')).toBe(false)

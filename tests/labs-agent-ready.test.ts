@@ -1,8 +1,17 @@
 import { mount } from '@vue/test-utils'
 import { createAgent } from '@ui-sdk/vue/agent'
-import { afterEach, describe, expect, it } from 'vitest'
-import { createSSRApp, h, nextTick, type Component } from 'vue'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import { createSSRApp, h, nextTick, ref, type Component } from 'vue'
 import { renderToString } from 'vue/server-renderer'
+
+vi.mock('vitepress', () => ({
+  withBase: (p: string) => p,
+  useRoute: () => ({ path: '/' }),
+  useRouter: () => ({ go: vi.fn() }),
+  useData: () => ({ lang: ref('en-US'), page: ref({ relativePath: 'index.md' }) }),
+}))
+
+import ZeroToHeroEvolutionLab from '../docs/.vitepress/theme/labs/ZeroToHeroEvolutionLab.vue'
 
 import PiAgentSettledLab from '../docs/.vitepress/theme/labs/pi104/PiAgentSettledLab.vue'
 import PiCodemodeBoundaryLab from '../docs/.vitepress/theme/labs/pi104/PiCodemodeBoundaryLab.vue'
@@ -35,6 +44,7 @@ import RoamMultiProcessLab from '../docs/.vitepress/theme/labs/roam/RoamMultiPro
 import RoamWorldAccessLab from '../docs/.vitepress/theme/labs/roam/RoamWorldAccessLab.vue'
 
 const ALL_LABS: Array<{ name: string; component: Component; props?: Record<string, unknown> }> = [
+  { name: 'ZeroToHeroEvolutionLab (Z.0)', component: ZeroToHeroEvolutionLab },
   { name: 'PiLoopSim (3.1)', component: PiLoopSim },
   { name: 'PiAgentSettledLab (3.8)', component: PiAgentSettledLab },
   { name: 'PiTransformMessagesLab (2.5)', component: PiTransformMessagesLab },
@@ -78,7 +88,7 @@ function activeControls() {
     .filter((entry) => !entry.offPage && entry.component !== 'more' && entry.component !== 'closed')
 }
 
-describe('All 27 Pi 1.04, Pi Durable & Pi Roam interactive labs: SSR + WebMCP agent compliance', () => {
+describe('All 28 Pi Agent, Pi Durable & Pi Roam interactive labs: SSR + WebMCP agent compliance', () => {
   for (const lab of ALL_LABS) {
     it(`${lab.name} renders cleanly under SSR and exposes named agent controls`, async () => {
       const html = await renderToString(createSSRApp({ render: () => h(lab.component, lab.props) }))

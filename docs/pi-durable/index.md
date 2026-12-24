@@ -1,113 +1,41 @@
 ---
-title: Pi Durable
+title: "Pi Durable · Zero to Hero"
 outline: false
 ---
 
-<div class="section-kicker">PI / TECHNICAL SERIES · 02</div>
+<div class="section-kicker">PI TECHNICAL SERIES · BOOK 02 · v1.11.0</div>
 
-# Pi Durable
+# Pi Durable: Zero to Hero
 
-<div class="book-lede">从原子提交到崩溃恢复，读懂持久化智能体运行框架。</div>
+<div class="book-lede">Survive any `SIGKILL`, laptop sleep, or network cut: turn an in-memory coding loop into a crash-safe, group-committed, signal-parked durable agent engine.</div>
 
-Pi Durable 1.0.3 · 工程版 · 2026.10。完整收录 10 章、7 节参考资料及开篇内容。
+Synchronized 100% with **Pi Monorepo `v1.11.0`** (`packages/durable` — 35,426 LOC TypeScript + 7,744-line spec — and `packages/env` — 3,591 LOC TypeScript + 18,480 LOC Rust, commit `a6f957f279`).
 
-[如何阅读本书与第一个可运行的对话 →](/pi-durable/preface)
+Every chapter follows a **Zero-to-Hero progression**: inject a real `SIGKILL`, storage fault, or compaction race into the previous design, trace why it breaks on disk, examine the exact `v1.11.0` invariant that eliminates it, and verify it live in the embedded interactive lab.
 
-> **版本说明**
-> 本书对应提交 `5b6c792`（2026 年 10 月 5 日）。Pi Durable 为实验性软件；本阅读版保留书中版本与技术语义，示例不会自动更新到后续版本。
+> **Key Invariant**
+> **The Core Rule**: Every durable state change passes through one atomic commit gate (`Storage.commit`), and every external side effect (LLM call, shell command, HTTP request) runs **strictly outside** any storage transaction — bracketed inside a **Side-Effect Sandwich** (`intent checkpoint → external call → result commit`).
 
-## 01 · 模型
+## Zero-to-Hero Learning Roadmap
 
-- [1.1 Pi Durable 的用途](/pi-durable/ch01/section-01) · 原书第 10 页
-- [1.2 一页看懂架构](/pi-durable/ch01/section-02) · 原书第 13 页
-- [1.3 核心规则及其不变量](/pi-durable/ch01/section-03) · 原书第 16 页
-- [1.4 一次输入得到回答的全过程](/pi-durable/ch01/section-04) · 原书第 19 页
+| Lesson | Topic | Production Failure It Solves | Interactive Labs |
+| --- | --- | --- | --- |
+| [Lesson 0: Zero to Hero](/pi-durable/zero-to-hero) | Build a Crash-Safe Mini-Durable from Scratch | `SIGKILL` at `deploy()` step 6/10 leaves JSONL blind to whether side effects fired | — |
+| [Ch 01 · Atomic Commit Gate](/pi-durable/ch01/atomic-commit-gate) | Core Rule, Revised Invariants & 17-Commit Turn | Torn writes across transcript/docs/tasks, fsync bottleneck (`persistWithinMs = 1000`), crash-retry loops | `LAB D.1.4` |
+| [Ch 02 · Mutation Queue & Failures](/pi-durable/ch02/mutation-queue-failures) | Records, Group Commit & `SessionFailed` | Split-brain writes after failed commits, 4 ms disk latency capping throughput at ~5 runs/s | `LAB D.2.4` |
+| [Ch 03 · Conversations & Context](/pi-durable/ch03/conversations-context) | Entries, 10 Context Rules & `control.handoff` | Cache-busting non-leading system prompts, orphaned tool calls on forks, multi-branch races | `LAB D.3.2` |
+| [Ch 04 · Documents & Revisions](/pi-durable/ch04/documents-revisions) | Typed Docs, Required `checkpointWhen` & `LiveDoc` v4 | Unbounded delta chains, lost fork time-travel, losing `runFailure` when idle | `LAB D.4.5` |
+| [Ch 05 · Tasks, `sleeping` & Signals](/pi-durable/ch05/tasks-sleeping-signals) | 6-State Tasks, `defineSignal`, Sandwich & Concurrency | Hanging processes during human approvals, double-running unsafe side effects, infinite crash loops | `LAB D.5.2`, `D.5.3`, `D.5.7` |
+| [Ch 06 · Runs, Replay & Compaction](/pi-durable/ch06/runs-replay-compaction) | Inbox, `pi.live`, Dual `replay: "safe"` & Compaction Races | Stranded queued inputs, auto-replaying destructive tools, stale concurrent compactions | `LAB D.6.2`, `D.6.5`, `D.6.6` |
+| [Ch 07 · Extensions, Agents & Subagents](/pi-durable/ch07/extensions-agents-subagents) | 10 Hooks, `pi-schema` Tools, Hot Reload & Parked Subagents | Polling subagent loops wasting CPU/workers, mid-run plugin upgrades breaking tasks | `LAB D.7.3` |
+| [Ch 08 · Observation & Transcript](/pi-durable/ch08/observation-transcript) | Windowed `watch()`, `ConversationTranscript` & 10,000-Op Coalescing | Slow browser tabs OOMing servers, double-buffered event streams (`watchEvents()` removed in `v1.5.0`) | `LAB D.8.4` |
+| [Ch 09 · 5 Storage Backends](/pi-durable/ch09/storage-backends) | `Memory`, `Sqlite` v3, `Jsonl` `flushDir`, `IndexedDb` & `StoreStorage` | Truncated JSONL tails on power loss, lone-surrogate SQLite corruption, edge/browser persistence | `LAB D.9.5` |
+| [Ch 11 · Chord v2 & Rust `pi-env`](/pi-durable/ch11/chord-and-pi-env) | `StoreStorage`, `registryReader` & 18.5K-LOC Rust Daemon | Dropped SSH terminals, Windows orphan grandchildren, NAT-behind machines without open ports | — |
 
-## 02 · 会话与提交
+## Start Here
 
-- [2.1 记录与 ID](/pi-durable/ch02/section-01) · 原书第 25 页
-- [2.2 提交与变更串行队列](/pi-durable/ch02/section-02) · 原书第 29 页
-- [2.3 提交失败时会怎样](/pi-durable/ch02/section-03) · 原书第 33 页
+- **Coming from Book 01 (`Pi Agent`)?** Jump straight into [Lesson 0: Build a Crash-Safe Mini-Durable from Scratch](/pi-durable/zero-to-hero) and watch `SIGKILL` hit `deploy()` at step 6/10.
+- **Ready for the full multi-process personal OS built on Pi Durable + Chord v2?** Continue to [Book 03 · Pi Roam](/pi-roam/).
+- **Looking for the encyclopedic 50-section Chinese reference edition?** Read [Pi Durable Chinese Reference (`/zh-CN/pi-durable/`)](/zh-CN/pi-durable/).
 
-## 03 · 对话与上下文
-
-- [3.1 条目与内置种类](/pi-durable/ch03/section-01) · 原书第 37 页
-- [3.2 从对话记录到模型上下文](/pi-durable/ch03/section-02) · 原书第 40 页
-- [3.3 分叉与有所有者的对话](/pi-durable/ch03/section-03) · 原书第 43 页
-- [3.4 重置、交接与头指针](/pi-durable/ch03/section-04) · 原书第 46 页
-
-## 04 · 文档
-
-- [4.1 定义文档](/pi-durable/ch04/section-01) · 原书第 50 页
-- [4.2 访问、创建与生命周期](/pi-durable/ch04/section-02) · 原书第 53 页
-- [4.3 基值、增量与迁移](/pi-durable/ch04/section-03) · 原书第 56 页
-- [4.4 内置文档](/pi-durable/ch04/section-04) · 原书第 60 页
-
-## 05 · 任务
-
-- [5.1 作为状态机的任务](/pi-durable/ch05/section-01) · 原书第 63 页
-- [5.2 阶段、步骤与进展](/pi-durable/ch05/section-02) · 原书第 67 页
-- [5.3 副作用三明治](/pi-durable/ch05/section-03) · 原书第 70 页
-- [5.4 调度器](/pi-durable/ch05/section-04) · 原书第 73 页
-- [5.5 所有权与结构化并发](/pi-durable/ch05/section-05) · 原书第 76 页
-- [5.6 中止、故障与孤立](/pi-durable/ch05/section-06) · 原书第 80 页
-
-## 06 · 运行
-
-- [6.1 提交请求与收件箱](/pi-durable/ch06/section-01) · 原书第 84 页
-- [6.2 运行控制与实时文档](/pi-durable/ch06/section-02) · 原书第 88 页
-- [6.3 生成](/pi-durable/ch06/section-03) · 原书第 91 页
-- [6.4 工具调用与重放](/pi-durable/ch06/section-04) · 原书第 94 页
-- [6.5 压缩](/pi-durable/ch06/section-05) · 原书第 97 页
-- [6.6 用量与费用](/pi-durable/ch06/section-06) · 原书第 100 页
-
-## 07 · 扩展与智能体
-
-- [7.1 扩展与注册表](/pi-durable/ch07/section-01) · 原书第 103 页
-- [7.2 每个对话的智能体](/pi-durable/ch07/section-02) · 原书第 106 页
-- [7.3 钩子](/pi-durable/ch07/section-03) · 原书第 109 页
-- [7.4 定义工具](/pi-durable/ch07/section-04) · 原书第 112 页
-- [7.5 系统提示词](/pi-durable/ch07/section-05) · 原书第 115 页
-- [7.6 运行期间重新加载](/pi-durable/ch07/section-06) · 原书第 118 页
-- [7.7 子智能体](/pi-durable/ch07/section-07) · 原书第 121 页
-
-## 08 · 观察
-
-- [8.1 Chord 与文档状态](/pi-durable/ch08/section-01) · 原书第 125 页
-- [8.2 对话视图与 watch()](/pi-durable/ch08/section-02) · 原书第 129 页
-- [8.3 智能体事件](/pi-durable/ch08/section-03) · 原书第 133 页
-- [8.4 任务图与 inspect()](/pi-durable/ch08/section-04) · 原书第 137 页
-
-## 09 · 存储与环境
-
-- [9.1 存储契约](/pi-durable/ch09/section-01) · 原书第 141 页
-- [9.2 SQLite](/pi-durable/ch09/section-02) · 原书第 144 页
-- [9.3 JSONL](/pi-durable/ch09/section-03) · 原书第 148 页
-- [9.4 内存、一致性与可移植性](/pi-durable/ch09/section-04) · 原书第 152 页
-- [9.5 执行环境](/pi-durable/ch09/section-05) · 原书第 155 页
-
-## 10 · 实践
-
-- [10.1 构建编码智能体](/pi-durable/ch10/section-01) · 原书第 159 页
-- [10.2 容易踩坑的契约](/pi-durable/ch10/section-02) · 原书第 163 页
-- [10.3 限制与非目标](/pi-durable/ch10/section-03) · 原书第 168 页
-
-## 11 · v1.11 演进与远程环境
-
-- [11.1 从 1.0.3 到 v1.11.0：Durable 内核演进](/pi-durable/ch11/section-01) · v1.11.0
-- [11.2 Chord v2 深度集成：StoreStorage 与 registryReader](/pi-durable/ch11/section-02) · v1.11.0
-- [11.3 pi-env：远程执行守护进程与中继架构](/pi-durable/ch11/section-03) · v1.11.0
-
-## R · 参考
-
-- [R.1 Harness 与 Conversation API](/pi-durable/reference/section-01) · 原书第 172 页
-- [R.2 内置种类](/pi-durable/reference/section-02) · 原书第 179 页
-- [R.3 设置与默认值](/pi-durable/reference/section-03) · 原书第 180 页
-- [R.4 错误与原因](/pi-durable/reference/section-04) · 原书第 183 页
-- [R.5 术语表](/pi-durable/reference/section-05) · 原书第 185 页
-- [R.6 来源](/pi-durable/reference/section-06) · 原书第 187 页
-- [R.7 图表索引](/pi-durable/reference/section-07) · 原书第 189 页
-
----
-
-[返回技术文库 →](/)
+> **Sources**: `packages/durable/docs/spec.md` (7,744 lines), `packages/durable/docs/group-commit.md`, `packages/durable/src/`, `packages/env/docs/`, `packages/env/daemon/src/` at `v1.11.0` (`a6f957f279`). See also [Changelog](/changelog) and [Contributing](/contributing).

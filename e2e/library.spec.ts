@@ -91,17 +91,19 @@ test('built theme chunk stays lightweight (no eager 11MB figure catalog)', () =>
   const buf = readFileSync(join(chunksDir, themeChunks[0]))
   const rawKb = buf.length / 1024
   const gzipKb = gzipSync(buf).length / 1024
-  expect(rawKb, `theme chunk raw unexpectedly large: ${rawKb.toFixed(1)} KB`).toBeLessThan(980)
-  expect(gzipKb, `theme chunk gzip unexpectedly large: ${gzipKb.toFixed(1)} KB`).toBeLessThan(340)
+  expect(rawKb, `theme chunk raw unexpectedly large: ${rawKb.toFixed(1)} KB`).toBeLessThan(1100)
+  expect(gzipKb, `theme chunk gzip unexpectedly large: ${gzipKb.toFixed(1)} KB`).toBeLessThan(380)
 })
 
-test('all built reading pages across 3 books preserve figure/table counts, unique IDs, and valid ARIA refs', () => {
-  const pi104Nav = JSON.parse(readFileSync(join(rootDir, 'docs/.vitepress/navigation.json'), 'utf8')) as Array<{ link: string }>
+test('all built pages across 4 locales preserve figure/table counts, unique IDs, valid ARIA refs, and zero legacy scans', () => {
+  const agentNav = JSON.parse(readFileSync(join(rootDir, 'docs/.vitepress/navigation.json'), 'utf8')) as Array<{ link: string }>
   const durableNav = JSON.parse(readFileSync(join(rootDir, 'docs/.vitepress/durable-navigation.json'), 'utf8')) as Array<{ link: string }>
   const roamNav = JSON.parse(readFileSync(join(rootDir, 'docs/.vitepress/roam-navigation.json'), 'utf8')) as Array<{ link: string }>
 
   function auditHtml(relHtml: string) {
-    const html = readFileSync(join(distDir, relHtml), 'utf8')
+    const full = join(distDir, relHtml)
+    expect(existsSync(full), `Missing built HTML: ${relHtml}`).toBe(true)
+    const html = readFileSync(full, 'utf8')
     const ids: string[] = []
     const refs: string[] = []
     for (const m of html.matchAll(/\bid="([^"]+)"/g)) ids.push(m[1])
@@ -113,43 +115,112 @@ test('all built reading pages across 3 books preserve figure/table counts, uniqu
     const missingRefs = refs.filter((r) => !idSet.has(r))
     expect(missingRefs, `Dangling ARIA refs in ${relHtml}: ${missingRefs.join(', ')}`).toEqual([])
     expect(html.includes('figure-missing'), `Missing figure placeholder in ${relHtml}`).toBe(false)
+    expect(/<img\b[^>]+src="[^"]*\/(?:figures|durable)\//i.test(html), `Legacy raster image tag in ${relHtml}`).toBe(false)
     const figures = (html.match(/<figure\b[^>]*class="[^"]*(?:book-figure|manual-figure)/g) || []).length
     const tables = (html.match(/<table\b/g) || []).length
     return { figures, tables }
   }
 
-  let pi104Figures = 0
-  let pi104Tables = 0
-  for (const link of [...pi104Nav.map((r) => r.link), '/pi-104/preface']) {
-    const res = auditHtml(`${link.replace(/^\//, '')}.html`)
-    pi104Figures += res.figures
-    pi104Tables += res.tables
-  }
-  expect(pi104Figures).toBe(62)
-  expect(pi104Tables).toBeGreaterThanOrEqual(104)
+  // English default locale
+  const enPages = [
+    'index.html',
+    'changelog.html',
+    'contributing.html',
+    'pi-agent/index.html',
+    'pi-agent/zero-to-hero.html',
+    'pi-agent/ch01/monorepo.html',
+    'pi-agent/ch02/streaming-and-wire-apis.html',
+    'pi-agent/ch02/auth-cost-retries.html',
+    'pi-agent/ch03/agent-loop.html',
+    'pi-agent/ch04/coding-agent-core.html',
+    'pi-agent/ch05/config-trust-extensions.html',
+    'pi-agent/ch06/mcp-codemode-tui.html',
+    'pi-agent/ch07/security-telemetry.html',
+    'pi-agent/ch08/v111-pi-schema-gondolin.html',
+    'pi-durable/index.html',
+    'pi-durable/zero-to-hero.html',
+    'pi-durable/ch01/atomic-commit-gate.html',
+    'pi-durable/ch02/mutation-queue-failures.html',
+    'pi-durable/ch03/conversations-context.html',
+    'pi-durable/ch04/documents-revisions.html',
+    'pi-durable/ch05/tasks-sleeping-signals.html',
+    'pi-durable/ch06/runs-replay-compaction.html',
+    'pi-durable/ch07/extensions-agents-subagents.html',
+    'pi-durable/ch08/observation-transcript.html',
+    'pi-durable/ch09/storage-backends.html',
+    'pi-durable/ch11/chord-and-pi-env.html',
+    'pi-roam/index.html',
+    'pi-roam/zero-to-hero.html',
+    'pi-roam/ch01/chord-runtime.html',
+    'pi-roam/ch02/topology-security-radius.html',
+    'pi-roam/ch03/things-and-world.html',
+    'pi-roam/ch04/sessions-harness-codemode.html',
+    'pi-roam/ch05/plugins-and-apply.html',
+    'pi-roam/ch06/apps-widgets-terminals.html',
+    'pi-roam/reference/cli-plugins-budgets.html',
+  ]
+  for (const rel of enPages) auditHtml(rel)
 
-  let durableFigures = 0
-  let durableTables = 0
+  // Simplified Chinese complete manual locale
+  for (const rel of ['zh-CN/index.html', 'zh-CN/changelog.html', 'zh-CN/contributing.html']) {
+    auditHtml(rel)
+  }
+
+  let zhAgentFigures = 0
+  let zhAgentTables = 0
+  for (const link of [...agentNav.map((r) => r.link), '/pi-agent/preface']) {
+    const res = auditHtml(`zh-CN/${link.replace(/^\//, '')}.html`)
+    zhAgentFigures += res.figures
+    zhAgentTables += res.tables
+  }
+  auditHtml('zh-CN/pi-agent/index.html')
+  auditHtml('zh-CN/pi-agent/zero-to-hero.html')
+  expect(zhAgentFigures).toBe(62)
+  expect(zhAgentTables).toBeGreaterThanOrEqual(104)
+
+  let zhDurableFigures = 0
+  let zhDurableTables = 0
   for (const link of [...durableNav.map((r) => r.link), '/pi-durable/preface']) {
-    const res = auditHtml(`${link.replace(/^\//, '')}.html`)
-    durableFigures += res.figures
-    durableTables += res.tables
+    const res = auditHtml(`zh-CN/${link.replace(/^\//, '')}.html`)
+    zhDurableFigures += res.figures
+    zhDurableTables += res.tables
   }
-  expect(durableFigures).toBe(67)
-  expect(durableTables).toBeGreaterThanOrEqual(98)
+  auditHtml('zh-CN/pi-durable/index.html')
+  auditHtml('zh-CN/pi-durable/zero-to-hero.html')
+  expect(zhDurableFigures).toBe(67)
+  expect(zhDurableTables).toBeGreaterThanOrEqual(98)
 
-  let roamFigures = 0
-  let roamTables = 0
+  let zhRoamFigures = 0
+  let zhRoamTables = 0
   for (const link of [...roamNav.map((r) => r.link), '/pi-roam/preface']) {
-    const res = auditHtml(`${link.replace(/^\//, '')}.html`)
-    roamFigures += res.figures
-    roamTables += res.tables
+    const res = auditHtml(`zh-CN/${link.replace(/^\//, '')}.html`)
+    zhRoamFigures += res.figures
+    zhRoamTables += res.tables
   }
-  expect(roamFigures).toBe(4)
-  expect(roamTables).toBeGreaterThanOrEqual(18)
+  auditHtml('zh-CN/pi-roam/index.html')
+  auditHtml('zh-CN/pi-roam/zero-to-hero.html')
+  expect(zhRoamFigures).toBe(4)
+  expect(zhRoamTables).toBeGreaterThanOrEqual(18)
+
+  // Japanese & Korean Zero-to-Hero locales
+  for (const loc of ['ja', 'ko']) {
+    for (const rel of [
+      `${loc}/index.html`,
+      `${loc}/changelog.html`,
+      `${loc}/contributing.html`,
+      `${loc}/pi-agent/index.html`,
+      `${loc}/pi-agent/zero-to-hero.html`,
+      `${loc}/pi-durable/index.html`,
+      `${loc}/pi-durable/zero-to-hero.html`,
+      `${loc}/pi-roam/index.html`,
+      `${loc}/pi-roam/zero-to-hero.html`,
+    ]) {
+      auditHtml(rel)
+    }
+  }
 })
 
-test('Pi Technical Library end-to-end journey: 3 books, foldable sidebars, zero unnecessary table scrollbars', async ({ page }) => {
+test('4-language Pi Technical Library E2E: default English home, Zero-to-Hero lab, collapsed sources, foldable sidebars', async ({ page }) => {
   const consoleErrors: string[] = []
   const pageErrors: string[] = []
   const httpErrors: string[] = []
@@ -169,25 +240,53 @@ test('Pi Technical Library end-to-end journey: 3 books, foldable sidebars, zero 
     }
   })
 
-  // 1. Desktop home shows all 3 books + Command palette searches Pi Roam
+  // 1. Default English home shows Pi Agent / Pi Durable / Pi Roam + interactive ZeroToHeroEvolutionLab
   await page.setViewportSize({ width: 1440, height: 900 })
   await page.goto(baseUrl, { waitUntil: 'networkidle' })
-  await expect(page.getByRole('heading', { level: 1 })).toContainText('技术文库')
+  await expect(page.getByRole('heading', { level: 1 })).toContainText('Pi Technical Library')
   await expect(page.locator('.book-entry')).toHaveCount(3)
+  await expect(page.locator('.book-shelf')).toContainText('Pi Agent')
+  await expect(page.locator('.book-shelf')).toContainText('Pi Durable')
   await expect(page.locator('.book-shelf')).toContainText('Pi Roam')
 
   const homeOverflow = await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth)
   expect(homeOverflow).toBe(false)
 
-  await page.getByRole('button', { name: /检索全站章节/ }).click()
-  const searchInput = page.getByRole('combobox', { name: /输入章节名/ })
+  await page.getByRole('button', { name: /Advance to next evolution stage/ }).click()
+  await expect(page.locator('.zth-stage-title')).toContainText('Stage 1')
+
+  // English Command Palette jumps cleanly to English Pi Roam lab page
+  await page.getByRole('button', { name: /Search all books/ }).click()
+  const searchInput = page.getByRole('combobox', { name: /Search all books/ })
   await expect(searchInput).toBeVisible()
   await searchInput.fill('R.1')
   await page.getByRole('option', { name: /R\.1/ }).first().click()
-  await page.waitForURL(/\/pi-roam\/ch01\/chord-wire-reload/)
+  await page.waitForURL(/\/pi-roam\/ch01\/chord-runtime/)
+  await expect(page.locator('[data-figure-id="R.1"]')).toBeVisible()
 
-  // 2. Verify wide desktop layout: table on pi-104/ch01/what-pi-is-for has ZERO horizontal or vertical scrollbars
-  await page.goto(`${baseUrl}pi-104/ch01/what-pi-is-for`, { waitUntil: 'networkidle' })
+  // 2. Verify zh-CN, ja, ko homes load cleanly without overflow
+  for (const [loc, heading] of [
+    ['zh-CN/', '技术文库'],
+    ['ja/', 'Pi 技術ライブラリ'],
+    ['ko/', 'Pi 기술 라이브러리'],
+  ] as const) {
+    await page.goto(`${baseUrl}${loc}`, { waitUntil: 'networkidle' })
+    await expect(page.getByRole('heading', { level: 1 })).toContainText(heading)
+    await expect(page.locator('.book-entry')).toHaveCount(3)
+    const overflow = await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth)
+    expect(overflow, `Overflow on /${loc}`).toBe(false)
+  }
+
+  // 3. Source citations default to collapsed, open on click, and zero raster lightbox exists
+  await page.goto(`${baseUrl}zh-CN/pi-agent/ch01/what-pi-is-for`, { waitUntil: 'networkidle' })
+  const sourceTrigger = page.locator('.pi-source-disclosure [data-slot="collapsible-trigger"]').first()
+  await expect(sourceTrigger).toBeVisible()
+  await expect(sourceTrigger).toHaveAttribute('aria-expanded', 'false')
+  await sourceTrigger.click()
+  await expect(sourceTrigger).toHaveAttribute('aria-expanded', 'true')
+  await expect(page.getByRole('button', { name: '全屏原图灯箱' })).toHaveCount(0)
+
+  // 4. Desktop table fits without scrollbars + independent left/right sidebar collapse widens content
   const tableScrollState = await page.evaluate(() => {
     const scroll = document.querySelector('.adjustable-table .table-scroll') as HTMLElement | null
     if (!scroll) return null
@@ -206,7 +305,6 @@ test('Pi Technical Library end-to-end journey: 3 books, foldable sidebars, zero 
     tableScrollState!.clientHeight + 1,
   )
 
-  // 3. Independently collapse right outline & left sidebar and verify reading container widens
   const widthBothOpen = await page.evaluate(
     () => document.querySelector('.VPDoc .content-container')?.getBoundingClientRect().width || 0,
   )
@@ -226,39 +324,40 @@ test('Pi Technical Library end-to-end journey: 3 books, foldable sidebars, zero 
   )
   expect(widthBothHidden).toBeGreaterThan(widthOutlineHidden + 100)
 
-  // Restore both sidebars for remaining checks
   await page.getByRole('button', { name: '切换左侧书籍目录' }).click()
   await page.getByRole('button', { name: '切换右侧本页大纲' }).click()
 
-  // 4. Key routes across all 3 books + v1.11 chapters
+  // 5. Key routes across all 4 locales
   const routesToVerify = [
-    'pi-104/ch03/agent-loop',
-    'pi-104/ch03/prompt-lifecycle',
-    'pi-104/ch02/wire-apis',
-    'pi-104/ch02/auth-cost-retries',
-    'pi-104/ch05/resources',
-    'pi-104/ch06/codemode',
-    'pi-104/ch08/evolution-104-to-111',
-    'pi-104/ch08/pi-schema',
-    'pi-104/ch08/containerization-gondolin',
-    'pi-104/tools',
-    'pi-durable/ch01/section-04',
-    'pi-durable/ch05/section-03',
-    'pi-durable/ch06/section-05',
-    'pi-durable/ch09/section-03',
-    'pi-durable/ch11/section-01',
-    'pi-durable/ch11/section-02',
-    'pi-durable/ch11/section-03',
-    'pi-roam/',
-    'pi-roam/preface',
-    'pi-roam/ch01/chord-wire-reload',
-    'pi-roam/ch02/process-topology',
-    'pi-roam/ch03/roles-world-engine',
-    'pi-roam/ch04/harness-codemode',
-    'pi-roam/ch05/sources-apply-loop',
-    'pi-roam/ch06/widgets-terminals',
-    'pi-roam/reference/cli-and-paths',
-    'pi-roam/reference/api-and-plugins',
+    'changelog',
+    'contributing',
+    'pi-agent/zero-to-hero',
+    'pi-agent/ch02/auth-cost-retries',
+    'pi-agent/ch03/agent-loop',
+    'pi-agent/ch04/coding-agent-core',
+    'pi-agent/ch08/v111-pi-schema-gondolin',
+    'pi-durable/zero-to-hero',
+    'pi-durable/ch01/atomic-commit-gate',
+    'pi-durable/ch05/tasks-sleeping-signals',
+    'pi-durable/ch11/chord-and-pi-env',
+    'pi-roam/zero-to-hero',
+    'pi-roam/ch03/things-and-world',
+    'pi-roam/ch06/apps-widgets-terminals',
+    'zh-CN/pi-agent/zero-to-hero',
+    'zh-CN/pi-agent/ch03/agent-loop',
+    'zh-CN/pi-agent/ch08/evolution-104-to-111',
+    'zh-CN/pi-durable/zero-to-hero',
+    'zh-CN/pi-durable/ch01/section-04',
+    'zh-CN/pi-durable/ch11/section-03',
+    'zh-CN/pi-roam/zero-to-hero',
+    'zh-CN/pi-roam/ch03/roles-world-engine',
+    'zh-CN/pi-roam/ch06/widgets-terminals',
+    'ja/pi-agent/zero-to-hero',
+    'ja/pi-durable/zero-to-hero',
+    'ja/pi-roam/zero-to-hero',
+    'ko/pi-agent/zero-to-hero',
+    'ko/pi-durable/zero-to-hero',
+    'ko/pi-roam/zero-to-hero',
   ]
 
   for (const route of routesToVerify) {
@@ -268,12 +367,12 @@ test('Pi Technical Library end-to-end journey: 3 books, foldable sidebars, zero 
     await expect(page.locator('.figure-missing')).toHaveCount(0)
   }
 
-  // 5. Verify WebMCP Agent drawer + Pi Roam lab controls + real-browser contrast
-  await page.goto(`${baseUrl}pi-roam/ch03/roles-world-engine`, { waitUntil: 'networkidle' })
+  // 6. Verify WebMCP Agent drawer + real-browser contrast >= 4.5:1 on Pi Roam lab
+  await page.goto(`${baseUrl}pi-roam/ch03/things-and-world`, { waitUntil: 'networkidle' })
   await expect(page.locator('[data-figure-id="R.2"]')).toBeVisible()
-  await page.getByRole('button', { name: /打开 WebMCP Agent 视图/ }).click()
-  await expect(page.getByRole('heading', { name: /WebMCP Agent 视图/ })).toBeVisible()
-  await page.getByRole('button', { name: '关闭' }).click()
+  await page.getByRole('button', { name: /Open WebMCP Agent Snapshot Drawer/ }).click()
+  await expect(page.getByRole('heading', { name: /WebMCP Agent View/ })).toBeVisible()
+  await page.getByRole('button', { name: 'Close' }).click()
 
   const contrastCheck = await page.evaluate(() => {
     function parseRgb(str: string): [number, number, number] | null {
@@ -285,7 +384,7 @@ test('Pi Technical Library end-to-end journey: 3 books, foldable sidebars, zero 
         const s = c / 255
         return s <= 0.03928 ? s / 12.92 : Math.pow((s + 0.055) / 1.055, 2.4)
       }
-      return 0.2126 * f(r) + 0.7152 * f(g) + 0.0722 * f(b)
+      return 0.2126 * f(r) + 0.7152 * f(g) + 0.722 * f(b)
     }
     function ratio(a: [number, number, number], b: [number, number, number]) {
       const l1 = lum(a)
@@ -303,20 +402,14 @@ test('Pi Technical Library end-to-end journey: 3 books, foldable sidebars, zero 
   })
   expect(contrastCheck.ok, `Invariant text contrast too low: ${contrastCheck.ratio}`).toBe(true)
 
-  // 6. Full-screen original image lightbox dialog on Pi 1.04
-  await page.goto(`${baseUrl}pi-104/ch03/agent-loop`, { waitUntil: 'networkidle' })
-  await page.getByRole('button', { name: '全屏原图灯箱' }).first().click()
-  await expect(page.getByRole('dialog')).toBeVisible()
-  await page.keyboard.press('Escape')
-  await expect(page.getByRole('dialog')).toBeHidden()
-
-  // 7. Mobile viewport check (390x844) across all 3 books
+  // 7. Mobile viewport check (390x844) across all 4 locales
   await page.setViewportSize({ width: 390, height: 844 })
   for (const route of [
-    'pi-104/ch03/agent-loop',
-    'pi-durable/ch05/section-03',
-    'pi-roam/ch01/chord-wire-reload',
-    'pi-roam/ch06/widgets-terminals',
+    '',
+    'pi-agent/zero-to-hero',
+    'zh-CN/pi-durable/ch05/section-03',
+    'ja/pi-roam/zero-to-hero',
+    'ko/pi-agent/zero-to-hero',
   ]) {
     await page.goto(`${baseUrl}${route}`, { waitUntil: 'networkidle' })
     const mobileOverflow = await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth)

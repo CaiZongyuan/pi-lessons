@@ -4,6 +4,7 @@ import BookLibrary from './components/BookLibrary.vue'
 import ManualFigure from './components/ManualFigure.vue'
 import BookFigure from './components/BookFigure.vue'
 import LiveLab from './components/LiveLab.vue'
+import SourceDisclosure from './components/SourceDisclosure.vue'
 import AdjustableTable from './components/AdjustableTable.vue'
 import '@fontsource/manrope/600.css'
 import '@fontsource/manrope/700.css'
@@ -21,6 +22,7 @@ export default {
     app.component('ManualFigure', ManualFigure)
     app.component('BookFigure', BookFigure)
     app.component('LiveLab', LiveLab)
+    app.component('SourceDisclosure', SourceDisclosure)
     app.component('AdjustableTable', AdjustableTable)
   },
 }

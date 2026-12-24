@@ -1,40 +1,74 @@
-# Pi 技术文库 · 中文阅读版
+<div align="center">
 
-基于 **pnpm + VitePress + `@ui-sdk/vue` + `motion-v` / `gsap`** 构建的本地优先中文技术阅读站点，完整收录三本技术书并对照最新 Pi Monorepo **`v1.11.0`**（提交 `a6f957f`）源码持续更新：
+# Pi 技术文库
 
-- **Pi 1.04（含 v1.11 演进）**：8 章 + 参考资料（39 个小节 + 导读）、62 幅图解（含 11 个交互实验室），新增第 8 章覆盖 `1.0.4 → 1.11.0` 全景演进、`@earendil-works/pi-schema` 无 `eval` 编译器与 Gondolin/容器隔离。
-- **Pi Durable（含 v1.11 演进）**：11 章 + 参考资料（56 个小节 + 导读）、67 幅图解（含 12 个交互实验室），新增第 11 章覆盖 `sleeping`/信号/组提交/延迟提交、Chord v2 `StoreStorage` 集成与 Rust `@earendil-works/pi-env` 远程守护进程。
-- **Pi Roam（`v1.11.0` 新书）**：6 章 + 参考资料（17 个小节 + 导读）与 4 个机制级交互实验室，深度拆解 Chord 四阶段热重载、55 MiB Worker 进程隔离、零 Cookie 令牌安全、Radius 共享、Things/World 权限引擎、Code Mode 审批休眠、不透明源 HTML Widgets 与持久化终端。
+**从 15 行流式请求到“一人一台 Pi”个人智能体操作系统——沿着真实源码从零读懂现代智能体。**
 
-## 本地运行与构建
+[![Deploy to GitHub Pages](https://github.com/CaiZongyuan/pi-lessons/actions/workflows/deploy-pages.yml/badge.svg)](https://github.com/CaiZongyuan/pi-lessons/actions/workflows/deploy-pages.yml)
+[![Pi Monorepo](https://img.shields.io/badge/Pi%20Monorepo-v1.11.0%20(a6f957f)-24405e?style=flat-square)](https://github.com/earendil-works/pi)
+[![Interactive Labs](https://img.shields.io/badge/Interactive%20Labs-28%20%40ui--sdk%2Fvue-2b6e6c?style=flat-square)](https://caizongyuan.github.io/pi-lessons/zh-CN/)
+[![License: MIT](https://img.shields.io/badge/License-MIT-8c6428?style=flat-square)](LICENSE)
 
-需要 Node.js LTS（`>= 20.19`，推荐 22/24）与 `pnpm`：
+[English](README.md) · **简体中文** · [日本語](README.ja.md) · [한국어](README.ko.md)
+
+[**在线阅读（简体中文完整版）↗**](https://caizongyuan.github.io/pi-lessons/zh-CN/) · [**更新日志**](CHANGELOG.md) · [**参与翻译与共建**](CONTRIBUTING.md)
+
+</div>
+
+---
+
+## 从零到精通的学习主线（Zero to Hero）
+
+**Pi 技术文库**严格对照 [Pi Monorepo](https://github.com/earendil-works/pi) 最新源码（`v1.11.0` / `a6f957f`），以渐进式“从零手搓 → 故障复现 → 源码解法 → 交互验证”的主线展开：
+
+> **先搭出最简可运行原型 → 亲手注入真实生产故障 → 亲眼看到它为什么崩 → 对照 Pi 源码里的最小解决原语 → 在交互实验室里动手验证不变量。**
+
+## 三本完整技术书
+
+| # | 书名 | 核心内容与源码覆盖 | 交互实验室 | 在线入口 |
+| :-: | --- | --- | :-: | --- |
+| **01** | **Pi Agent** | `pi-ai` 多提供商流式协议、`runLoop` 双队列、10 类系统提示词、JSONL 分支树与压缩、35 方法扩展总线、`pi-schema` 无 `eval` 编译器、MCP `2026-07-28`、Codemode `api()`、TUI 差量渲染与 Gondolin 微型虚拟机隔离。 | **11 个** + `LAB Z.0` | [`/zh-CN/pi-agent/`](https://caizongyuan.github.io/pi-lessons/zh-CN/pi-agent/) |
+| **02** | **Pi Durable** | 原子提交唯一闸门、`SessionFailed` 故障模型、10 规则上下文派生、6 态任务（含 `sleeping` 与 `defineSignal`）、副作用三明治与双重 `replay: "safe"`、组提交/延迟提交、Chord `StoreStorage` 与 Rust `pi-env` 守护进程。 | **12 个** | [`/zh-CN/pi-durable/`](https://caizongyuan.github.io/pi-lessons/zh-CN/pi-durable/) |
+| **03** | **Pi Roam** | 一人一台 Pi：Chord v2 活对象运行时与四阶段热重载、Wire v5 `K=2` 穿窗、55 MiB 独立会话 Worker、零 Cookie 认证与 Radius `host.v6`、Things/World `Rule (c)` 权限引擎、不透明源 HTML Widgets 与持久化终端。 | **4 个** | [`/zh-CN/pi-roam/`](https://caizongyuan.github.io/pi-lessons/zh-CN/pi-roam/) |
+
+## 技术与阅读体验亮点
+
+- **28 个机制级交互实验室（`pnpm` + VitePress + `@ui-sdk/vue` + `motion-v` / `gsap`）**：直接操纵状态机与故障点，而不是装饰性动画。
+- **四语切换（默认英文，支持简体中文 / 日本語 / 한국어）**：顶栏随时切换语言；简体中文完整收录全部深读手册与 Zero-to-Hero 起步课。
+- **宽屏纸感排版与双侧独立折叠**：支持独立收起左侧「书籍目录」与右侧「本页大纲」，自适应列宽表格零多余滚动条，来源与出处信息默认折叠保持阅读清爽。
+- **WebMCP Agent 就绪**：通过 `document.modelContext` 向浏览器 Agent 暴露 `snapshot` / `query` / `act`，并内置「Agent 视图」实时透视抽屉与 `Ctrl/⌘ + K` 跨书检索。
+
+## 本地运行与测试
+
+需要 **Node.js >= 20.19**（推荐 22/24）与 **pnpm 11+**。
 
 ```sh
 pnpm install --frozen-lockfile
 pnpm dev
 ```
 
-完整构建、类型检查与测试：
-
 ```sh
 pnpm prepare:figures
+pnpm check:assets
 pnpm typecheck
 pnpm test
-pnpm build
-pnpm preview
+PI_PAGES_BASE=/pi-lessons/ pnpm build
+PI_PAGES_BASE=/pi-lessons/ pnpm test:e2e
 ```
 
-所有开发、构建、资产校验与测试均纯 Node.js / pnpm 驱动，不再依赖 Python 或历史导出脚本。
+## 更新日志与社区共建
 
-## 阅读与交互特性
+- 每次版本演进与上游源码对齐记录见 **[CHANGELOG.md](CHANGELOG.md)**。
+- 欢迎贡献更多语言翻译、补充源码对照或新增教学实验室，协作规范见 **[CONTRIBUTING.md](CONTRIBUTING.md)**。
 
-- **宽幅桌面排版与双侧可折叠**：桌面端支持独立折叠左侧「书籍目录」与右侧「本页目录」（自动记住偏好），交互实验室内置一键「全宽阅读」，彻底消除宽屏大面积留白与多余表格滚动条。
-- **自适应列宽表格与矢量原图**：表格列宽随容器动态适配（无冗余垂直/横向滚动条），保留拖拽与方向键微调；矢量图默认全宽自适应，支持 1:1 比例切换与全屏原图灯箱。
-- **27 个教学交互实验室 + 全局检索 + WebMCP**：按 `Ctrl/⌘ + K` 跨三本书检索章节、图解与术语；内置「Agent 视图」抽屉实时检查页面向浏览器 Agent 暴露的 `@ui-sdk/vue` 控件快照。
+## 项目起源、致谢（Credits）与许可
 
-## 部署与许可
+本项目最初起步于将两本公开发布的 Pi 生态英文 PDF 技术手册整理为中文 Web 阅读版，随后持续演进为对齐最新 `v1.11.0` 源码、覆盖 **Pi Agent / Pi Durable / Pi Roam** 三本书与 28 个交互实验室的多语言技术文库。
 
-站点通过 GitHub Actions 自动完成类型检查、单元测试、构建与 Playwright E2E 验证后部署至 GitHub Pages：<https://caizongyuan.github.io/pi-lessons/>。
+诚挚致谢以下原作者与开源项目：
 
-站点代码、交互组件与构建脚本遵循 [MIT](LICENSE) 许可；Pi 1.04 与 Pi Durable 原版手册版权归原作者所有。
+- **[Pi Monorepo](https://github.com/earendil-works/pi)** — 由 **Earendil**（Mario Zechner 及团队）开源构建，包含 `pi-ai`、`pi-agent-core`、`pi-coding-agent`、`pi-durable`、`pi-env`、`chord`、`pi-schema` 与 `pi-roam` 全部上游源码。
+- **Pi Technical Manual** — 由 **Caleb Fahlgren** 撰写并公开发布（[原发布链接 ↗](https://x.com/calebfahlgren/status/2107199330926899652)），是本书第一册（**Pi Agent**）最初的内容基础。
+- **Pi Durable Technical Manual** — 由 **Lucataco** 撰写并公开发布（[原发布链接 ↗](https://x.com/lucataco/status/2107230736403013653)），是本书第二册（**Pi Durable**）最初的内容基础。
+
+本仓库的站点代码、交互实验室、构建脚本及原创 Zero-to-Hero / Pi Roam / `v1.11.0` 演进内容采用 **[MIT](LICENSE)** 许可；原版手册内容版权归原作者所有。

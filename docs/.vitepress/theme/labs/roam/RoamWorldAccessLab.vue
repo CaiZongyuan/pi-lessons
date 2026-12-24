@@ -9,11 +9,11 @@ import {
 } from '@ui-sdk/vue/segmented-control'
 import { Switch, SwitchThumb } from '@ui-sdk/vue/switch'
 
-type CallerId = 'owner' | 'participant' | 'session-agent'
+type CallerId = 'owner' | 'session-editor' | 'participant' | 'session-agent'
 type ThingId = 'project-doc' | 'coding-tools' | 'machine'
 type Tone = 'blue' | 'teal' | 'violet' | 'green' | 'forest' | 'amber' | 'plum' | 'indigo' | 'rose' | 'gray'
 
-const caller = ref<CallerId>('participant')
+const caller = ref<CallerId>('session-editor')
 const thing = ref<ThingId>('machine')
 
 const sessionPrivate = ref<boolean>(false)
@@ -23,7 +23,7 @@ const devicePolicyLock = ref<boolean>(false)
 const elevationAdmin = ref<boolean>(false)
 
 function isCaller(v: string | null): v is CallerId {
-  return v === 'owner' || v === 'participant' || v === 'session-agent'
+  return v === 'owner' || v === 'session-editor' || v === 'participant' || v === 'session-agent'
 }
 
 function isThing(v: string | null): v is ThingId {
@@ -40,7 +40,7 @@ function onThingChange(v: string | null) {
 
 function applyPreset(name: 'rule-c-machine' | 'private-fence' | 'device-lock' | 'elevation-lift') {
   if (name === 'rule-c-machine') {
-    caller.value = 'participant'
+    caller.value = 'session-editor'
     thing.value = 'machine'
     sessionPrivate.value = false
     projectQuiet.value = false
@@ -64,7 +64,7 @@ function applyPreset(name: 'rule-c-machine' | 'private-fence' | 'device-lock' | 
     devicePolicyLock.value = true
     elevationAdmin.value = false
   } else {
-    caller.value = 'participant'
+    caller.value = 'session-agent'
     thing.value = 'coding-tools'
     sessionPrivate.value = false
     projectQuiet.value = false
@@ -82,8 +82,9 @@ const evalResult = computed(() => {
   const locked = devicePolicyLock.value
   const elevated = elevationAdmin.value
 
-  const effectiveSessionPrivate = sessionPrivate.value || (elevated && c === 'participant')
-  const autoMarkedPrivate = elevated && c === 'participant' && !sessionPrivate.value
+  const effectiveSessionPrivate = sessionPrivate.value || (elevated && c === 'session-agent')
+  const autoMarkedPrivate = elevated && c === 'session-agent' && !sessionPrivate.value
+  const audience: 'people' | 'agents' = c === 'session-agent' ? 'agents' : 'people'
 
   const thingHome: 'global' | 'project' = t === 'project-doc' ? 'project' : 'global'
   const thingKindLabel =
@@ -91,7 +92,7 @@ const evalResult = computed(() => {
       ? 'Additive · Home: Project (Read / Edit)'
       : t === 'coding-tools'
         ? 'override: true · Home: Global (Use / Edit)'
-        : 'Machine · Home: Global (Read / Use[here:true] / Edit)'
+        : 'Machine · Home: Global (Read / Use[people, atLeast:editor, here:true] / Work[agents])'
 
   let blockedAtProject = false
   let overriddenAtProject = false
@@ -130,6 +131,15 @@ const evalResult = computed(() => {
     roleAtWorkspace = 'admin'
   } else if (c === 'session-agent') {
     roleAtWorkspace = elevated ? 'admin (Elevation)' : 'editor'
+  } else if (c === 'session-editor') {
+    if (elevated) {
+      roleAtWorkspace = 'admin (Elevation)'
+    } else if (effectiveSessionPrivate) {
+      roleAtWorkspace = 'none'
+      blockedByPrivate = true
+    } else {
+      roleAtWorkspace = 'editor'
+    }
   } else {
     if (elevated) {
       roleAtWorkspace = 'admin (Elevation)'
@@ -157,26 +167,30 @@ const evalResult = computed(() => {
     effectiveRoleOnThing = 'admin'
     if (t === 'project-doc') grantedTicks = ['Read', 'Edit']
     else if (t === 'coding-tools') grantedTicks = ['Read', 'Use', 'Edit']
+    else if (audience === 'agents') grantedTicks = ['Work (for: agents)']
     else grantedTicks = ['Read', 'Use (here: true)', 'Edit']
     txCheckWrite = 'allow'
   } else if (roleAtWorkspace === 'editor') {
-    effectiveRoleOnThing = 'editor'
+    ruleCCapped = true
+    effectiveRoleOnThing = 'participant (Rule c capped)'
     if (t === 'project-doc') {
       grantedTicks = ['Read']
       txCheckWrite = 'denied'
     } else if (t === 'coding-tools') {
       grantedTicks = ['Read', 'Use']
       txCheckWrite = 'denied'
+    } else if (audience === 'agents') {
+      grantedTicks = ['Work (for: agents)']
+      txCheckWrite = 'denied'
     } else {
-      grantedTicks = ['Read', 'Use (here: true)']
+      hereUncapped = true
+      grantedTicks = ['Read', 'Use (here: true · 按未封顶 through.role=editor 计算)']
       txCheckWrite = 'denied'
     }
   } else {
-    ruleCCapped = true
-    effectiveRoleOnThing = 'participant (Rule c capped)'
-    if (t === 'machine') {
-      hereUncapped = true
-      grantedTicks = ['Read', 'Use (here: true · 豁免 Rule c 上限)']
+    effectiveRoleOnThing = 'participant'
+    if (t === 'coding-tools') {
+      grantedTicks = ['Read', 'Use']
       txCheckWrite = 'denied'
     } else {
       grantedTicks = ['Read']
@@ -198,16 +212,16 @@ const evalResult = computed(() => {
   const wireProjectToSession: { text: string; tone: Tone } = blockedAtProject
     ? { text: '上游已阻断，Session 侧不可见（返回 opaque denied）', tone: 'rose' }
     : blockedByPrivate
-      ? { text: 'Session Private 围栏拦截自上而下的 Participant 角色', tone: 'rose' }
+      ? { text: 'Session Private 围栏拦截自上而下继承的外部人类角色', tone: 'rose' }
       : effectiveSessionPrivate && roleAtWorkspace.startsWith('admin')
         ? {
             text: autoMarkedPrivate
-              ? 'Elevation Admin 穿透 Private，且自动为 Session 挂上 Private 围栏'
+              ? 'Agent 在上游获 Elevation Admin，closeOutside() 自动为 Session 挂上 Private 围栏'
               : 'Admin 角色穿透 Session Private 围栏',
             tone: 'violet',
           }
         : effectiveSessionPrivate && c === 'session-agent'
-          ? { text: 'Session 自有 Editor 位于围栏内部，不受 Private 拦截', tone: 'teal' }
+          ? { text: 'Session 自有 Agent 位于围栏内部，不受 Private 拦截', tone: 'teal' }
           : { text: 'Project → Session 正常到达', tone: 'forest' }
 
   let invariant = ''
@@ -216,7 +230,7 @@ const evalResult = computed(() => {
   if (denied) {
     invariantTone = 'rose'
     invariant = blockedByPrivate
-      ? 'Private 围栏不变量：将 Session 设为私有后，上方继承的 Participant 角色在入口被截停（仅 Admin 与会话自有 Agent 可见）；且 accessHere 对“不存在 / 已隐藏 / 无权限”一律返回完全一致的 denied，杜绝存在性侧信道（Zero Existence Oracle）。'
+      ? 'Private 围栏不变量：将 Session 设为私有后，上方继承的人类角色（Editor / Participant）在入口被截停（仅 Admin 与会话自有 Agent 可见）；且 accessHere 对“不存在 / 已隐藏 / 无权限”一律返回完全一致的 denied，杜绝存在性侧信道（Zero Existence Oracle）。'
       : `继承阻断不变量：${hiddenReason}。未配置 Device Policy lock: true 时，下层无法看见该 Thing，API 只返回不可区分的 opaque denied（Zero Existence Oracle）。`
   } else if (punchedThroughByLock) {
     invariantTone = 'amber'
@@ -225,11 +239,15 @@ const evalResult = computed(() => {
   } else if (hereUncapped) {
     invariantTone = 'teal'
     invariant =
-      'Rule (c) 与 here: true 精细授权：项目访客（Participant）对继承 Thing 默认受 Rule (c) 上限约束（仅 Read），但本机执行环境的 Use tick 声明了 here: true，因此在当前工作区获得无上限的 Use 权限，同时 Edit 与写入仍被安全拒绝。'
-  } else if (elevated && c === 'participant') {
+      'Rule (c) 与 here: true 精细授权：人类会话/项目 Editor 打开来自 Global 的 Machine 时，Thing 本体角色受 Rule (c) 封顶为 participant（无法 Edit），但 Machine.use 声明了 atLeast: editor, here: true，因此按当前工作区未封顶的 through.role = editor 授予 Use；对比切换为 Participant 时则因未达 atLeast: editor 而只得 Read。'
+  } else if (autoMarkedPrivate) {
     invariantTone = 'amber'
     invariant =
-      '临时提权不变量（Elevation Admin）：提权瞬间解除 Rule (c) 上限并放开 txCheckWrite 写入；凡在 Session 之上的工作区授予提权，系统会自动为 Session 挂起 Private 围栏以收束权限外泄半径。'
+      'Agent 提权自动封闭不变量（elevations.ts closeOutside）：为会话自有 Agent 在其 Session 之上的工作区（Project / Global）授予 Elevation Admin 后，系统自动将该 Session 标为 Private，防止外部非 Admin 借由共享会话间接驱动高权 Agent；人类提权不会触发自动 Private。'
+  } else if (elevated) {
+    invariantTone = 'amber'
+    invariant =
+      '临时提权不变量（Elevation Admin）：提权瞬间解除 Rule (c) 上限并放开 txCheckWrite 写入；仅当被提权方为 session agent 且作用域在 Session 之上时才自动将 Session 设为 Private。'
   } else if (overriddenAtProject) {
     invariantTone = 'amber'
     invariant =
@@ -237,11 +255,15 @@ const evalResult = computed(() => {
   } else if (c === 'session-agent') {
     invariantTone = 'teal'
     invariant =
-      '会话自有 Agent（Session Editor）位于 Session 边界内，不受 Session Private 阻断；它可读取或使用继承到本会话的 Thing，但写入位于更高层工作区（Project / Global）的 Thing 仍被 txCheckWrite 拒绝，除非获得 Admin 提权。'
+      '会话自有 Agent（audience: agents · Session Editor）位于 Session 边界内不受 Private 阻断；打开上游 Thing 时同样受 Rule (c) 封顶至 participant（txCheckWrite 拒绝写上游 Thing），并在 Machine 上通过 for: "agents" 的 Work tick 运行命令。'
   } else if (ruleCCapped) {
     invariantTone = 'amber'
     invariant =
-      'Rule (c) Participant 上限生效：项目访客对普通继承 Thing 被封顶在只读 Read（即使该 Thing 定义了 Use/Edit），txCheckWrite 为 denied；可开启“临时提权”或切换到含 here: true 的本机执行环境观察差别。'
+      'Rule (c) 封顶生效：子工作区的 Editor 打开祖先工作区的普通 Thing 时，有效角色被封顶为 participant（仅 Read/Use，txCheckWrite: denied），无法修改上游定义；切换到 Machine 可观察 here: true 如何按未封顶 through.role 授予 Use。'
+  } else if (c === 'participant') {
+    invariantTone = 'amber'
+    invariant =
+      'Participant 角色在当前工作区本身就低于 editor：它既无权写上游 Thing，也无法拿到 Machine 的 Use（要求 atLeast: editor, here: true），因此在 Machine 上仅获只读 Read。'
   } else {
     invariantTone = 'teal'
     invariant =
@@ -251,6 +273,7 @@ const evalResult = computed(() => {
   const answerJson = JSON.stringify(
     {
       workspace: 'session/fix-bug',
+      audience,
       thing:
         t === 'project-doc'
           ? 'project/webshop/spec.md'
@@ -310,8 +333,9 @@ const evalResult = computed(() => {
         >
           <SegmentedControlIndicator />
           <SegmentedControlItem value="owner">所有者 (Owner / Admin)</SegmentedControlItem>
+          <SegmentedControlItem value="session-editor">项目编辑者 (Human Editor)</SegmentedControlItem>
           <SegmentedControlItem value="participant">项目访客 (Participant)</SegmentedControlItem>
-          <SegmentedControlItem value="session-agent">会话自有 Agent (Session Editor)</SegmentedControlItem>
+          <SegmentedControlItem value="session-agent">会话自有 Agent (agents · Editor)</SegmentedControlItem>
         </SegmentedControl>
       </div>
 
@@ -453,7 +477,9 @@ const evalResult = computed(() => {
             {{
               caller === 'participant'
                 ? 'Participant 访客角色在此工作区挂接'
-                : '项目成员与本地规范文档作用域'
+                : caller === 'session-editor'
+                  ? '人类 Editor 角色在此工作区挂接（无 Global 角色）'
+                  : '项目成员与本地规范文档作用域'
             }}
           </p>
         </div>
@@ -484,7 +510,7 @@ const evalResult = computed(() => {
           <p class="ws-desc">
             {{
               evalResult.autoMarkedPrivate
-                ? '因上方授予 Elevation Admin，自动挂起 Private 围栏'
+                ? '因 Session Agent 在上游获 Elevation Admin，closeOutside() 自动挂起 Private 围栏'
                 : caller === 'session-agent'
                   ? '会话自有 Agent (Editor) 运行于此边界内部'
                   : 'accessHere 最终裁决点'

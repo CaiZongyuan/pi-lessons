@@ -128,7 +128,7 @@ const widgetLog = ref<LogRow[]>([
     id: 2,
     badge: 'CSP',
     tone: 'violet',
-    text: 'iframe 使用 sandbox="allow-scripts"（显式省略 allow-same-origin），origin 为不透明 null。',
+    text: 'iframe 使用 sandbox="allow-scripts allow-modals" + referrerpolicy="no-referrer"（显式省略 allow-same-origin），配合 HTTP Content-Security-Policy 响应头将 origin 锁定为不透明 null。',
   },
 ])
 
@@ -175,7 +175,7 @@ function resetWidget() {
       id: seqCounter++,
       badge: 'RESET',
       tone: 'violet',
-      text: '沙箱状态已重置：sandbox="allow-scripts" · 无 allow-same-origin。',
+      text: '沙箱状态已重置：sandbox="allow-scripts allow-modals" · referrerpolicy="no-referrer" · 无 allow-same-origin。',
     },
   ]
 }
@@ -198,7 +198,7 @@ const terminalView = computed(() => {
   const wsState = serverRestarting.value
     ? { label: 'WS 重连中（恢复后重新 attach）', tone: 'amber' as Tone }
     : downgradedToRead.value
-      ? { label: '已因 CLOSE_ACCESS (4403) 断开并重连为只读观看', tone: 'rose' as Tone }
+      ? { label: '已因 CLOSE_ACCESS (4409) 断开并重连为只读观看（完全撤销权限时发 CLOSE_FORBIDDEN 4403）', tone: 'rose' as Tone }
       : { label: '已直连 /x/pi.terminals/attach/:session/:terminal', tone: 'forest' as Tone }
 
   const inputMode = downgradedToRead.value
@@ -442,10 +442,12 @@ const currentInvariant = computed(() => {
                 <span class="pi-chip violet">origin: "null"</span>
               </div>
               <pre class="pi-code-mini">&lt;iframe
-  sandbox="allow-scripts"
+  sandbox="allow-scripts allow-modals"
+  referrerpolicy="no-referrer"
   &lt;!-- 刻意省略 allow-same-origin --&gt;
-  csp="default-src 'none'; script-src 'unsafe-inline'"
-/&gt;</pre>
+/&gt;
+# HTTP Response Header on frame route:
+Content-Security-Policy: default-src 'none'; script-src 'unsafe-inline' ...</pre>
               <div class="widget-stats">
                 <span class="pi-chip blue">pi.state 飞行序号: rev {{ widgetFlightRev }}</span>
                 <span class="pi-chip forest">pi.send → SessionControl: {{ widgetSentCount }} 次</span>

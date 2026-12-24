@@ -46,11 +46,15 @@ export function manualMarkdown(md:any){
     let end=i+1,depth=1;for(;end<ts.length;end++){if(ts[end].type==='blockquote_open')depth++;if(ts[end].type==='blockquote_close'){depth--;if(depth===0)break} }
     const inline=ts.slice(i+1,end).filter((x:any)=>x.type==='inline');const first=clean(inline[0]?.content||'');let kind='note'
     if(/^(这对你意味着什么|对你的意义|这意味着什么|WHAT THIS MEANS FOR YOU)/i.test(first))kind='takeaway'
-    else if(/^(来源|Sources?)\s*[:：]/i.test(first))kind='sources'
+    else if(/^(来源|Sources?|出典|출처)\s*[:：]/i.test(first))kind='sources'
     else if(/^(易踩的坑|陷阱|注意事项|FOOTGUN|WARNING|警告)/i.test(first))kind='warning'
     else if(/^(经验法则|RULE OF THUMB)/i.test(first))kind='rule'
     else if(/^(文档\s*[≠≠]|DOC\s*≠\s*CODE|文档与代码)/i.test(first))kind='doc-gap'
     else if(/^(PDF核对注|PDF 核对注|源文说明|〔源文)/i.test(first))kind='editorial'
+    if(kind==='sources'){
+     t.meta={...(t.meta||{}),sourceDisclosureLabel:heading}
+     if(ts[end])ts[end].meta={...(ts[end].meta||{}),closeSourceDisclosure:true}
+    }
     t.attrJoin('class',`manual-callout callout-${kind}`)
     if(isTableCaption(first))t.attrJoin('class','table-caption-container')
     if(kind!=='note'){t.attrSet('role','note');t.tag='aside';if(ts[end])ts[end].tag='aside'}
@@ -67,7 +71,13 @@ export function manualMarkdown(md:any){
     if(s.startsWith('docs/cli.md 说')&&s.includes('--append-system-prompt')){t.attrJoin('class','manual-callout callout-doc-gap');t.attrSet('data-callout-title','文档 ≠ 代码')}
     if(s.startsWith('如果客户端需要知道“模型已完成回答”')){t.attrJoin('class','manual-callout callout-rule');t.attrSet('data-callout-title','经验法则')}
     if(s.startsWith('导入 @earendil-works/pi-ai 的扩展并不会得到根入口')){t.attrJoin('class','manual-callout callout-why');t.attrSet('data-callout-title','为什么重要')}
-    if(/^(来源|Sources?)\s*[:：]/i.test(s))t.attrJoin('class','source-line')
+    if(/^(来源|Sources?|出典|출처)\s*[:：]/i.test(s)){
+     t.attrJoin('class','source-line')
+     if(t.level===0&&ts[i+2]?.type==='paragraph_close'){
+      t.meta={...(t.meta||{}),sourceDisclosureLabel:heading}
+      ts[i+2].meta={...(ts[i+2].meta||{}),closeSourceDisclosure:true}
+     }
+    }
     if(/^(图\s*(?:[1-7R]\.\d+|\d+)\s*[:： ]|FIG\.)/i.test(s))t.attrJoin('class','standalone-figure-caption')
    }
   }
@@ -80,6 +90,32 @@ export function manualMarkdown(md:any){
  })
  const open=md.renderer.rules.table_open||((tokens:any,idx:number,opts:any,env:any,self:any)=>self.renderToken(tokens,idx,opts))
  const close=md.renderer.rules.table_close||((tokens:any,idx:number,opts:any,env:any,self:any)=>self.renderToken(tokens,idx,opts))
+ const bqOpen=md.renderer.rules.blockquote_open||((tokens:any,idx:number,opts:any,env:any,self:any)=>self.renderToken(tokens,idx,opts))
+ const bqClose=md.renderer.rules.blockquote_close||((tokens:any,idx:number,opts:any,env:any,self:any)=>self.renderToken(tokens,idx,opts))
+ const pOpen=md.renderer.rules.paragraph_open||((tokens:any,idx:number,opts:any,env:any,self:any)=>self.renderToken(tokens,idx,opts))
+ const pClose=md.renderer.rules.paragraph_close||((tokens:any,idx:number,opts:any,env:any,self:any)=>self.renderToken(tokens,idx,opts))
+ md.renderer.rules.blockquote_open=(tokens:any,idx:number,opts:any,env:any,self:any)=>{
+  const lbl=tokens[idx].meta?.sourceDisclosureLabel
+  const html=bqOpen(tokens,idx,opts,env,self)
+  if(lbl)return `<SourceDisclosure label="${md.utils.escapeHtml(lbl)}">\n`+html
+  return html
+ }
+ md.renderer.rules.blockquote_close=(tokens:any,idx:number,opts:any,env:any,self:any)=>{
+  const html=bqClose(tokens,idx,opts,env,self)
+  if(tokens[idx].meta?.closeSourceDisclosure)return html+'\n</SourceDisclosure>\n'
+  return html
+ }
+ md.renderer.rules.paragraph_open=(tokens:any,idx:number,opts:any,env:any,self:any)=>{
+  const lbl=tokens[idx].meta?.sourceDisclosureLabel
+  const html=pOpen(tokens,idx,opts,env,self)
+  if(lbl)return `<SourceDisclosure label="${md.utils.escapeHtml(lbl)}">\n`+html
+  return html
+ }
+ md.renderer.rules.paragraph_close=(tokens:any,idx:number,opts:any,env:any,self:any)=>{
+  const html=pClose(tokens,idx,opts,env,self)
+  if(tokens[idx].meta?.closeSourceDisclosure)return html+'\n</SourceDisclosure>\n'
+  return html
+ }
  md.renderer.rules.table_open=(tokens:any,idx:number,opts:any,env:any,self:any)=>{
   let html=open(tokens,idx,opts,env,self);const described=tokens[idx].attrGet('aria-describedby')
   if(described)html=html.replace(/<table\b/,`<table aria-describedby="${md.utils.escapeHtml(described)}"`)

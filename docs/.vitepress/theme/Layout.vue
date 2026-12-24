@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onMounted } from 'vue'
+import { computed } from 'vue'
 import { useData } from 'vitepress'
 import DefaultTheme from 'vitepress/theme'
 import { MotionConfig } from 'motion-v'
@@ -13,13 +13,13 @@ import GlossaryHoverBar from './components/GlossaryHoverBar.vue'
 const { Layout } = DefaultTheme
 const { page } = useData()
 
-const isAuthCostPage = computed(
-  () => page.value.relativePath === 'pi-104/ch02/auth-cost-retries.md',
+const isAuthCostPage = computed(() =>
+  /(?:^|\/)pi-agent\/ch02\/auth-cost-retries\.md$/.test(page.value.relativePath),
 )
 
-onMounted(() => {
-  mountWebMcpBridge()
-})
+if (typeof window !== 'undefined') {
+  queueMicrotask(() => mountWebMcpBridge())
+}
 </script>
 
 <template>
@@ -37,7 +37,7 @@ onMounted(() => {
         <section
           v-if="isAuthCostPage"
           class="pi-supplement-section"
-          aria-label="互动补充实验室：请求失败分诊与分级计费悬崖"
+          aria-label="Interactive Lab: Failure Triage & Tiered Pricing Cliff"
         >
           <component :is="PiOverflowCostLabAsync" />
         </section>

@@ -8,39 +8,57 @@ import {
   HoverCardTrigger,
 } from '@ui-sdk/vue/hover-card'
 import { GLOSSARY_ENTRIES, type GlossaryEntry } from '../lib/glossary'
+import { useI18n } from '../lib/i18n'
 
 const { page } = useData()
+const { locale, t, localizePath } = useI18n()
 const card = createHoverCardController<GlossaryEntry>()
 const TermContent = HoverCardContent<GlossaryEntry>
 
 const terms = computed(() => {
   const rel = page.value.relativePath || ''
-  if (rel.startsWith('pi-roam/')) {
-    return GLOSSARY_ENTRIES.filter((t) => t.book === 'Pi Roam' || t.book === '通用')
+  if (/(?:^|\/)pi-roam\//.test(rel)) {
+    return GLOSSARY_ENTRIES.filter((item) => item.book === 'Pi Roam' || item.book === 'Core')
   }
-  if (rel.startsWith('pi-durable/')) {
-    return GLOSSARY_ENTRIES.filter((t) => t.book === 'Pi Durable' || t.book === '通用')
+  if (/(?:^|\/)pi-durable\//.test(rel)) {
+    return GLOSSARY_ENTRIES.filter((item) => item.book === 'Pi Durable' || item.book === 'Core')
   }
-  if (rel.startsWith('pi-104/')) {
-    return GLOSSARY_ENTRIES.filter((t) => t.book === 'Pi 1.04' || t.book === '通用')
+  if (/(?:^|\/)pi-agent\//.test(rel)) {
+    return GLOSSARY_ENTRIES.filter((item) => item.book === 'Pi Agent' || item.book === 'Core')
   }
   return []
 })
+
+function termHref(item: GlossaryEntry) {
+  if (locale.value === 'en') {
+    return withBase(item.linkEn || item.link)
+  }
+  if (locale.value === 'ja' || locale.value === 'ko') {
+    const bookRoot =
+      item.book === 'Pi Roam'
+        ? '/pi-roam/zero-to-hero'
+        : item.book === 'Pi Durable'
+          ? '/pi-durable/zero-to-hero'
+          : '/pi-agent/zero-to-hero'
+    return withBase(localizePath(bookRoot))
+  }
+  return withBase(localizePath(item.link))
+}
 </script>
 
 <template>
-  <aside v-if="terms.length" class="glossary-hover-bar" aria-label="本册核心概念浮卡速查">
-    <span class="pi-lab-label">核心概念速览（悬停或聚焦预览）</span>
+  <aside v-if="terms.length" class="glossary-hover-bar" :aria-label="t.glossaryHeader">
+    <span class="pi-lab-label">{{ t.glossaryHeader }}</span>
     <div class="glossary-links">
       <HoverCardTrigger
         v-for="item in terms"
         :key="item.id"
         :controller="card"
         :payload="item"
-        :href="withBase(item.link)"
+        :href="termHref(item)"
         class="glossary-pill"
       >
-        {{ item.term }}
+        {{ item.term[locale] }}
       </HoverCardTrigger>
     </div>
 
@@ -48,12 +66,14 @@ const terms = computed(() => {
       <TermContent v-slot="{ state }" side="top" align="start" :side-offset="8">
         <template v-if="state.payload">
           <div class="hc-top">
-            <strong>{{ state.payload.term }}</strong>
+            <strong>{{ state.payload.term[locale] }}</strong>
             <span class="pi-chip blue">{{ state.payload.book }}</span>
           </div>
-          <p class="hc-summary">{{ state.payload.summary }}</p>
-          <p class="hc-detail">{{ state.payload.detail }}</p>
-          <p v-if="state.payload.source" class="hc-src">源码位置：<code>{{ state.payload.source }}</code></p>
+          <p class="hc-summary">{{ state.payload.summary[locale] }}</p>
+          <p class="hc-detail">{{ state.payload.detail[locale] }}</p>
+          <p v-if="state.payload.source" class="hc-src">
+            {{ t.glossarySourceLabel }}<code>{{ state.payload.source }}</code>
+          </p>
         </template>
       </TermContent>
     </HoverCard>

@@ -1,43 +1,48 @@
 <script setup lang="ts">
+import { computed } from 'vue'
 import { withBase } from 'vitepress'
+import { useI18n } from '../lib/i18n'
+import ZeroToHeroEvolutionLab from '../labs/ZeroToHeroEvolutionLab.vue'
 
-const books = [
+const { t, localizePath } = useI18n()
+
+const books = computed(() => [
   {
     id: '01',
-    title: 'Pi 1.04',
-    subtitle: 'TECHNICAL MANUAL · +v1.11',
-    description: '编码智能体的系统提示词、工具、会话压缩，以及 v1.11 pi-schema 与 Gondolin 隔离演进。',
-    path: '/pi-104/',
+    title: t.value.book1Title,
+    subtitle: t.value.book1Subtitle,
+    description: t.value.book1Desc,
+    path: localizePath('/pi-agent/'),
     coverClass: '',
-    status: '已收录 · 8 个章节、11 个交互实验室与参考资料',
+    status: t.value.book1Status,
   },
   {
     id: '02',
-    title: 'Pi Durable',
-    subtitle: 'TECHNICAL SERIES · +v1.11',
-    description: '原子提交、崩溃恢复、任务状态机与实时观察，以及 v1.11 组提交、Chord 集成与 pi-env 远程守护。',
-    path: '/pi-durable/',
+    title: t.value.book2Title,
+    subtitle: t.value.book2Subtitle,
+    description: t.value.book2Desc,
+    path: localizePath('/pi-durable/'),
     coverClass: 'durable-cover',
-    status: '已收录 · 11 个章节、12 个交互实验室与参考资料',
+    status: t.value.book2Status,
   },
   {
     id: '03',
-    title: 'Pi Roam',
-    subtitle: 'AGENTIC OS · v1.11.0',
-    description: '一人一台 Pi：Chord 跨进程活对象热重载、Things/World 权限引擎、55 MiB Worker 与沙箱 Widgets。',
-    path: '/pi-roam/',
+    title: t.value.book3Title,
+    subtitle: t.value.book3Subtitle,
+    description: t.value.book3Desc,
+    path: localizePath('/pi-roam/'),
     coverClass: 'roam-cover',
-    status: '最新收录 · 6 个章节、4 个交互实验室与参考资料',
+    status: t.value.book3Status,
   },
-]
+])
 </script>
 
 <template>
   <main class="library-page">
     <header class="library-intro">
-      <p class="eyebrow">PI / TECHNICAL LIBRARY · v1.11.0</p>
-      <h1>技术文库<span>从系统结构，读懂智能体。</span></h1>
-      <p class="library-caption">选择一本书，开始阅读；按 Ctrl/⌘ + K 可跨三本书直达章节与交互实验室。</p>
+      <p class="eyebrow">{{ t.eyebrow }}</p>
+      <h1>{{ t.heroTitle }}<span>{{ t.heroSubtitle }}</span></h1>
+      <p class="library-caption">{{ t.heroCaption }}</p>
     </header>
 
     <div class="book-shelf">
@@ -62,7 +67,7 @@ const books = [
             <circle cx="380" cy="55" r="6" />
             <path d="M142 33V10H288V33M142 78V100H288V78" class="secondary-wire" />
           </svg>
-          <span class="cover-bottom">系统 · 接口 · 实践<span>中文阅读版</span></span>
+          <span class="cover-bottom">{{ t.coverFooterLeft }}<span>{{ t.coverFooterRight }}</span></span>
         </div>
 
         <div class="book-info">
@@ -70,15 +75,76 @@ const books = [
             <h2>{{ book.title }}</h2>
             <p>{{ book.description }}</p>
           </div>
-          <span class="book-link">进入阅读 ↗</span>
+          <span class="book-link">{{ t.enterReading }} ↗</span>
         </div>
         <span class="book-status">{{ book.status }}</span>
       </a>
     </div>
 
+    <section class="zth-home-section" aria-labelledby="zth-home-heading">
+      <div class="zth-home-head">
+        <p class="eyebrow zth-eyebrow">{{ t.zthSectionEyebrow }}</p>
+        <h2 id="zth-home-heading">{{ t.zthSectionTitle }}</h2>
+        <p class="zth-home-lead">{{ t.zthSectionLead }}</p>
+      </div>
+      <ZeroToHeroEvolutionLab />
+    </section>
+
     <footer class="library-end">
-      <span>03 本书籍 · 27 个交互实验室</span>
-      <span>源码对照至 Pi Monorepo v1.11.0（a6f957f）</span>
+      <span>{{ t.libraryStats }}</span>
+      <span class="library-end-links">
+        <a :href="withBase(localizePath('/changelog'))">{{ t.changelogLink }}</a>
+        <span aria-hidden="true"> · </span>
+        <a :href="withBase(localizePath('/contributing'))">{{ t.contributingLink }}</a>
+        <span aria-hidden="true"> · </span>
+        <span>{{ t.librarySourceNote }}</span>
+      </span>
     </footer>
   </main>
 </template>
+
+<style scoped>
+.zth-home-section {
+  margin-top: 56px;
+  padding: 26px 24px 22px;
+  border: 1px solid var(--line);
+  border-top: 3px solid var(--navy);
+  background: var(--panel);
+}
+.zth-home-head {
+  margin-bottom: 18px;
+}
+.zth-eyebrow {
+  margin-bottom: 10px;
+}
+.zth-home-head h2 {
+  margin: 0 0 8px;
+  font: 600 26px/1.35 Manrope, var(--vp-font-family-base);
+  letter-spacing: -0.025em;
+  color: #161d27;
+}
+.zth-home-lead {
+  margin: 0;
+  font-size: 15px;
+  line-height: 1.75;
+  color: #505b68;
+  max-width: 820px;
+}
+.library-end-links a {
+  color: #325474;
+  text-decoration: underline;
+}
+@media (max-width: 680px) {
+  .zth-home-section {
+    padding: 18px 14px;
+    margin-top: 40px;
+  }
+  .zth-home-head h2 {
+    font-size: 21px;
+  }
+  .library-end {
+    flex-direction: column;
+    gap: 8px;
+  }
+}
+</style>

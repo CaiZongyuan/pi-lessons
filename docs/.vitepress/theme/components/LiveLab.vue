@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed } from 'vue'
 import { getLabComponent, getLabEntry } from '../labs/registry'
+import { useI18n } from '../lib/i18n'
 import InteractiveFigureShell from './InteractiveFigureShell.vue'
 
 const props = defineProps<{
@@ -11,8 +12,14 @@ const props = defineProps<{
   caption?: string
 }>()
 
+const { locale } = useI18n()
 const entry = computed(() => getLabEntry(props.id))
 const comp = computed(() => getLabComponent(props.id))
+const resolvedTitle = computed(() => {
+  if (props.title) return props.title
+  if (!entry.value) return ''
+  return locale.value === 'zh-CN' ? entry.value.title : entry.value.titleEn || entry.value.title
+})
 </script>
 
 <template>
@@ -20,7 +27,7 @@ const comp = computed(() => getLabComponent(props.id))
     v-if="entry && comp"
     :id="entry.figureId"
     :label="label || `LAB ${entry.figureId}`"
-    :title="title || entry.title"
+    :title="resolvedTitle"
     :source="source || entry.source"
     :caption="caption || entry.caption"
     :badge="entry.badge"
@@ -28,5 +35,5 @@ const comp = computed(() => getLabComponent(props.id))
   >
     <component :is="comp" v-bind="entry.props || {}" />
   </InteractiveFigureShell>
-  <div v-else class="figure-missing" role="alert">交互实验室 {{ id }} 未注册。</div>
+  <div v-else class="figure-missing" role="alert">Interactive lab {{ id }} is not registered.</div>
 </template>

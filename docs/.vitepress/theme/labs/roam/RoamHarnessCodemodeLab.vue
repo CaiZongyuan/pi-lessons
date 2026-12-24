@@ -85,21 +85,16 @@ const view = computed(() => {
           : 16
 
   const actingTools = noBash
-    ? ['pi.files.read', 'pi.tools.coding.write', 'pi.html_widgets.widget.make']
-    : ['pi.files.read', 'pi.tools.coding.write', 'pi.tools.coding.bash', 'pi.html_widgets.widget.make']
+    ? ['read', 'write', 'edit', 'pi.html_widgets.widget.make']
+    : ['read', 'write', 'edit', 'bash', 'pi.html_widgets.widget.make']
 
   const shapingBindings = noBash
-    ? ['tools.pi__files__read', 'tools.pi__tools__coding__write', 'tools.pi__html_widgets__widget__make']
-    : [
-        'tools.pi__files__read',
-        'tools.pi__tools__coding__write',
-        'tools.pi__tools__coding__bash',
-        'tools.pi__html_widgets__widget__make',
-      ]
+    ? ['tools.read', 'tools.write', 'tools.edit', 'tools.pi__html_widgets__widget__make']
+    : ['tools.read', 'tools.write', 'tools.edit', 'tools.bash', 'tools.pi__html_widgets__widget__make']
 
   const desiredJson = JSON.stringify(
     {
-      agentKind: 'pi.coding.agent',
+      agentKind: 'pi.sessions.agent',
       desiredState: s === 'sidebar' ? 'idle' : s === 'park' && gate ? 'awaiting_approval' : 'active',
       shapingPolicy: {
         bashEnabled: !noBash,
@@ -107,7 +102,7 @@ const view = computed(() => {
       },
       pendingRequest:
         s === 'park' && gate
-          ? { id: 'req-42', tool: 'pi.tools.coding.write', notice: false, waitFor: 'RequestSettled' }
+          ? { id: 'req-42', tool: 'write', notice: false, waitFor: 'RequestSettled' }
           : s === 'resume' && gate
             ? { id: 'req-42', settled: 'approved' }
             : null,
@@ -145,7 +140,7 @@ const view = computed(() => {
   }> = [
     {
       id: 'read',
-      call: 'await tools.pi__files__read({ path: "src/app.ts" })',
+      call: 'await tools.read({ path: "src/app.ts" })',
       badge:
         s === 'sidebar' || s === 'wake'
           ? '尚未运行'
@@ -171,7 +166,7 @@ const view = computed(() => {
     },
     {
       id: 'write',
-      call: 'await tools.pi__tools__coding__write({ path: "src/app.ts", patch })',
+      call: 'await tools.write({ path: "src/app.ts", content })',
       badge:
         s === 'sidebar' || s === 'wake'
           ? '尚未运行'
@@ -233,7 +228,7 @@ const view = computed(() => {
     }
   } else {
     invariant = gate
-      ? 'Durable 重放续跑不变量：审批通过唤醒新代次 Worker（incarnation: 2），QuickJS 重跑脚本时直接重放已缓存的 pi__files__read 结果而不重复触发副作用，再执行获批的 write 与 widget__make 并通过 OwnAgent 提交 Observed 状态。'
+      ? 'Durable 重放续跑不变量：审批通过唤醒新代次 Worker（incarnation: 2），QuickJS 重跑脚本时直接重放已缓存的 tools.read 结果而不重复触发副作用，再执行获批的 tools.write 与 widget__make 并通过 OwnAgent 提交 Observed 状态。'
       : '执行收尾不变量：所有工具结果与 Observed 状态通过 OwnAgent(incarnation, seq) 原子汇报回 Server，侧边栏无需轮询 Worker 即可看到最终摘要。'
   }
 
@@ -379,14 +374,14 @@ const view = computed(() => {
           <span class="pi-lab-label">Acting · thingTools 注册工具</span>
           <div class="chip-wrap">
             <span v-for="t in view.actingTools" :key="t" class="pi-chip blue">{{ t }}</span>
-            <span v-if="disableBash" class="pi-chip rose strike-chip">pi.tools.coding.bash (已关闭)</span>
+            <span v-if="disableBash" class="pi-chip rose strike-chip">bash (已关闭)</span>
           </div>
         </div>
         <div class="shaping-col">
           <span class="pi-lab-label">Shaping · thingHarness 注入 Code Mode 绑定</span>
           <div class="chip-wrap">
             <span v-for="b in view.shapingBindings" :key="b" class="pi-chip violet">{{ b }}</span>
-            <span v-if="disableBash" class="pi-chip rose strike-chip">tools.pi__tools__coding__bash (已裁剪)</span>
+            <span v-if="disableBash" class="pi-chip rose strike-chip">tools.bash (已裁剪)</span>
           </div>
         </div>
       </div>

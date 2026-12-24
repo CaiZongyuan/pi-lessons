@@ -1,17 +1,7 @@
 <script setup lang="ts">
 import { computed, ref, useId, watch } from 'vue'
-import { withBase } from 'vitepress'
 import { Checkbox, CheckboxIndicator } from '@ui-sdk/vue/checkbox'
 import { Collapsible, CollapsiblePanel, CollapsibleTrigger } from '@ui-sdk/vue/collapsible'
-import {
-  Dialog,
-  DialogBackdrop,
-  DialogClose,
-  DialogContent,
-  DialogDescription,
-  DialogTitle,
-  DialogTrigger,
-} from '@ui-sdk/vue/dialog'
 import {
   SegmentedControl,
   SegmentedControlIndicator,
@@ -28,6 +18,7 @@ import {
 import { Toolbar, ToolbarButton } from '@ui-sdk/vue/toolbar'
 import { cutEntries, figures, promptSections } from './figures'
 import { safeFigureId } from '../lib/figure-loader'
+import { useI18n } from '../lib/i18n'
 
 const props = defineProps<{ id: string }>()
 const uid = `manual-${useId().replace(/[^a-zA-Z0-9_-]/g, '')}`
@@ -81,7 +72,7 @@ const editPresets: Record<
 }
 
 const currentStep = computed(() => figure.value?.steps?.[selected.value])
-const imageUrl = computed(() => withBase(`/figures/${encodeURIComponent(figure.value?.image || '')}`))
+const { t } = useI18n()
 const nodes = computed(() => figure.value?.tree || [])
 const treeEntry = computed(() => nodes.value.find((n) => n.id === selectedEntry.value))
 const activePath = computed(() => {
@@ -657,42 +648,19 @@ function onCutChange(val: number | number[]) {
 
     <figcaption>
       {{ figure.caption }}
-      <span class="figure-source">
-        {{ figure.source }}<template v-if="figure.page"> · 原书第 {{ figure.page }} 页</template>
-      </span>
     </figcaption>
 
-    <div class="manual-footer-bar">
-      <Collapsible class="source-comparison">
-        <CollapsibleTrigger>
-          <span>对照原始图片 · {{ figure.page ? `原书图 ${figure.id}` : '中文补充图' }}</span>
-          <span aria-hidden="true">▾</span>
-        </CollapsibleTrigger>
-        <CollapsiblePanel hidden-until-found>
-          <img :src="imageUrl" :alt="`${figure.title}，用户提供的原始图片`" loading="lazy" />
-        </CollapsiblePanel>
-      </Collapsible>
-
-      <Dialog>
-        <DialogTrigger class="lightbox-btn">全屏原图灯箱</DialogTrigger>
-        <DialogBackdrop />
-        <DialogContent class="pi-lightbox-dialog" initial-focus="content">
-          <div class="lightbox-head">
-            <div>
-              <DialogTitle>{{ figure.page ? `FIG. ${figure.id}` : '补充图解' }} · {{ figure.title }}</DialogTitle>
-              <DialogDescription>{{ figure.source }}</DialogDescription>
-            </div>
-            <div class="lightbox-actions">
-              <a :href="imageUrl" target="_blank" rel="noopener" class="lightbox-link">新标签页查看 ↗</a>
-              <DialogClose>关闭</DialogClose>
-            </div>
-          </div>
-          <div class="lightbox-stage">
-            <img :src="imageUrl" :alt="`${figure.title}，全尺寸原图`" />
-          </div>
-        </DialogContent>
-      </Dialog>
-    </div>
+    <Collapsible v-if="figure.source" class="source-comparison">
+      <CollapsibleTrigger :aria-label="`${figure.title} · ${t.sourcesLabel}`">
+        <span>{{ t.sourcesLabel }}</span>
+        <span aria-hidden="true">▾</span>
+      </CollapsibleTrigger>
+      <CollapsiblePanel hidden-until-found>
+        <p class="figure-source">
+          {{ figure.source }}<template v-if="figure.page"> · P. {{ figure.page }}</template>
+        </p>
+      </CollapsiblePanel>
+    </Collapsible>
   </figure>
   <p v-else class="figure-missing">图解 {{ id }} 暂无对应数据。</p>
 </template>

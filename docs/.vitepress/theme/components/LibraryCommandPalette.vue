@@ -25,9 +25,11 @@ import {
 import searchIndex from '../generated/search-index.json'
 import { GLOSSARY_ENTRIES } from '../lib/glossary'
 import { LAB_ENTRIES } from '../labs/registry'
+import { useI18n } from '../lib/i18n'
 
 interface SectionEntry {
   id: string
+  locale: string
   book: string
   chapter: string
   title: string
@@ -46,27 +48,78 @@ interface FigureSearchEntry {
 }
 
 const router = useRouter()
+const { locale, t, localizePath } = useI18n()
 const open = ref(false)
 const query = ref('')
 
 const data = searchIndex as { sections: SectionEntry[]; figures: FigureSearchEntry[] }
 
+const localeSections = computed(() => {
+  const matched = data.sections.filter((s) => s.locale === locale.value)
+  return matched.length ? matched : data.sections
+})
+
 const labItems = computed(() =>
-  LAB_ENTRIES.map((lab) => ({
-    value: `lab:${lab.figureId}`,
-    label: `${lab.figureId} · ${lab.title}`,
-    meta: `${lab.book} · ${lab.badge}`,
-    link: `${lab.route}#fig-${lab.figureId.replace(/[^a-zA-Z0-9._-]/g, '_')}`,
-    keywords: [...lab.keywords, lab.book, '交互', '实验室'],
+  LAB_ENTRIES.map((lab) => {
+    const baseRoute =
+      locale.value === 'en'
+        ? lab.routeEn || lab.route
+        : locale.value === 'zh-CN'
+          ? lab.route
+          : lab.book === 'Pi Roam'
+            ? '/pi-roam/zero-to-hero'
+            : lab.book === 'Pi Durable'
+              ? '/pi-durable/zero-to-hero'
+              : lab.book === 'Zero to Hero'
+                ? '/'
+                : '/pi-agent/zero-to-hero'
+    const localized = localizePath(baseRoute)
+    const hash = lab.figureId === 'Z.0' ? '' : `#fig-${lab.figureId.replace(/[^a-zA-Z0-9._-]/g, '_')}`
+    return {
+      value: `lab:${lab.figureId}`,
+      label: `${lab.figureId} · ${locale.value === 'zh-CN' ? lab.title : lab.titleEn || lab.title}`,
+      meta: `${lab.book} · ${lab.badge}`,
+      link: `${localized}${hash}`,
+      keywords: [...lab.keywords, lab.title, lab.titleEn || '', lab.book, 'lab', 'interactive', '实验室'].filter(Boolean),
+    }
+  }),
+)
+
+const glossaryItems = computed(() =>
+  GLOSSARY_ENTRIES.map((g) => {
+    const baseLink =
+      locale.value === 'en'
+        ? g.linkEn || g.link
+        : locale.value === 'zh-CN'
+          ? g.link
+          : g.book === 'Pi Roam'
+            ? '/pi-roam/zero-to-hero'
+            : g.book === 'Pi Durable'
+              ? '/pi-durable/zero-to-hero'
+              : '/pi-agent/zero-to-hero'
+    return {
+      value: `glossary:${g.id}`,
+      label: g.term[locale.value],
+      meta: g.book,
+      link: localizePath(baseLink),
+      keywords: [g.term.en, g.term['zh-CN'], g.term.ja, g.term.ko, g.book, g.summary[locale.value], g.source || ''].filter(Boolean),
+    }
+  }),
+)
+
+const figureItems = computed(() =>
+  data.figures.map((fig) => ({
+    ...fig,
+    localizedLink: fig.link.startsWith('/zh-CN/') ? fig.link : `/zh-CN${fig.link}`,
   })),
 )
 
 const linkByValue = computed(() => {
   const map = new Map<string, string>()
   for (const item of labItems.value) map.set(item.value, item.link)
-  for (const sec of data.sections) map.set(sec.id, sec.link)
-  for (const fig of data.figures) map.set(fig.id, fig.link)
-  for (const g of GLOSSARY_ENTRIES) map.set(`glossary:${g.id}`, g.link)
+  for (const sec of localeSections.value) map.set(sec.id, sec.link)
+  for (const fig of figureItems.value) map.set(fig.id, fig.localizedLink)
+  for (const g of glossaryItems.value) map.set(g.value, g.link)
   return map
 })
 
@@ -81,29 +134,29 @@ function onAction(value: string) {
 
 <template>
   <Dialog v-model:open="open">
-    <DialogTrigger class="cmd-trigger" shortcut="mod+k" aria-label="检索全站章节、图解与交互实验室">
-      <span>检索文库</span>
+    <DialogTrigger class="cmd-trigger" shortcut="mod+k" :aria-label="t.searchAria">
+      <span>{{ t.searchTrigger }}</span>
       <DialogShortcut />
     </DialogTrigger>
     <DialogBackdrop />
     <DialogContent class="cmd-dialog">
       <div class="cmd-head">
         <div>
-          <DialogTitle>Pi 技术文库全局检索</DialogTitle>
-          <DialogDescription>跨三本书（Pi 1.04 / Pi Durable / Pi Roam）快速定位章节、交互实验室、原书图解编号与核心术语</DialogDescription>
+          <DialogTitle>{{ t.searchTitle }}</DialogTitle>
+          <DialogDescription>{{ t.searchDesc }}</DialogDescription>
         </div>
-        <DialogClose>关闭</DialogClose>
+        <DialogClose>{{ t.close }}</DialogClose>
       </div>
 
       <Command v-model:query="query" @action="onAction">
         <CommandInput
-          aria-label="输入章节名、图解编号或术语"
-          placeholder="搜索章节、图解（如 3.1 / D.5.3 / R.1）、Chord、Pi Roam、pi-env、pi-schema…"
+          :aria-label="t.searchAria"
+          :placeholder="t.searchPlaceholder"
         />
-        <CommandEmpty>未找到匹配的章节、图解或术语。</CommandEmpty>
+        <CommandEmpty>{{ t.searchEmpty }}</CommandEmpty>
         <CommandList>
           <CommandGroup>
-            <CommandGroupLabel>交互实验室（{{ labItems.length }}）</CommandGroupLabel>
+            <CommandGroupLabel>{{ t.searchGroupLabs }} ({{ labItems.length }})</CommandGroupLabel>
             <CommandItem
               v-for="item in labItems"
               :key="item.value"
@@ -118,24 +171,24 @@ function onAction(value: string) {
           <CommandSeparator />
 
           <CommandGroup>
-            <CommandGroupLabel>核心术语速查</CommandGroupLabel>
+            <CommandGroupLabel>{{ t.searchGroupGlossary }}</CommandGroupLabel>
             <CommandItem
-              v-for="g in GLOSSARY_ENTRIES"
-              :key="`glossary:${g.id}`"
-              :value="`glossary:${g.id}`"
-              :keywords="[g.term, g.book, g.summary, g.source || '']"
+              v-for="g in glossaryItems"
+              :key="g.value"
+              :value="g.value"
+              :keywords="g.keywords"
             >
-              <CommandItemText>{{ g.term }}</CommandItemText>
-              <span class="cmd-meta">{{ g.book }}</span>
+              <CommandItemText>{{ g.label }}</CommandItemText>
+              <span class="cmd-meta">{{ g.meta }}</span>
             </CommandItem>
           </CommandGroup>
 
           <CommandSeparator />
 
           <CommandGroup>
-            <CommandGroupLabel>全书章节（{{ data.sections.length }}）</CommandGroupLabel>
+            <CommandGroupLabel>{{ t.searchGroupSections }} ({{ localeSections.length }})</CommandGroupLabel>
             <CommandItem
-              v-for="sec in data.sections"
+              v-for="sec in localeSections"
               :key="sec.id"
               :value="sec.id"
               :keywords="sec.keywords"
@@ -148,9 +201,9 @@ function onAction(value: string) {
           <CommandSeparator />
 
           <CommandGroup>
-            <CommandGroupLabel>原书图解索引（{{ data.figures.length }}）</CommandGroupLabel>
+            <CommandGroupLabel>{{ t.searchGroupFigures }} ({{ figureItems.length }})</CommandGroupLabel>
             <CommandItem
-              v-for="fig in data.figures"
+              v-for="fig in figureItems"
               :key="fig.id"
               :value="fig.id"
               :keywords="fig.keywords"

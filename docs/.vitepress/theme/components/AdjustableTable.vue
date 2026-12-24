@@ -4,6 +4,9 @@ import { useRoute } from 'vitepress'
 import { Button } from '@ui-sdk/vue/button'
 import { Toggle } from '@ui-sdk/vue/toggle'
 import { Toolbar, ToolbarButton } from '@ui-sdk/vue/toolbar'
+import { useI18n } from '../lib/i18n'
+
+const { t } = useI18n()
 
 const props = defineProps<{ id?: string; title?: string }>()
 const root = ref<HTMLElement>()
@@ -222,21 +225,21 @@ onBeforeUnmount(() => {
   >
     <div class="table-toolbar">
       <span>
-        {{ label }}<small v-if="rowCount"> · {{ rowCount }} 行</small>
+        {{ label }}<small v-if="rowCount"> · {{ rowCount }} {{ t.tableRowsUnit }}</small>
       </span>
-      <Toolbar class="table-actions" :aria-label="`${label} 表格操作`">
-        <ToolbarButton @click="reset">重置列宽</ToolbarButton>
+      <Toolbar class="table-actions" :aria-label="`${label} controls`">
+        <ToolbarButton @click="reset">{{ t.tableReset }}</ToolbarButton>
         <Toggle
           :pressed="wide"
-          :aria-label="`${label} 切换宽视图`"
+          :aria-label="`${label} ${t.tableExpand}`"
           @pressed-change="onWideChange"
         >
-          {{ wide ? '恢复视图' : '展开表格' }}
+          {{ wide ? t.tableRestore : t.tableExpand }}
         </Toggle>
       </Toolbar>
     </div>
-    <p class="table-instruction">列宽随窗口自适应；拖动表头边线或聚焦后按 ← / → 可手动微调。</p>
-    <div ref="scrollEl" class="table-scroll" tabindex="0" :aria-label="`${label}，数据表容器`">
+    <p class="table-instruction">{{ t.tableInstruction }}</p>
+    <div ref="scrollEl" class="table-scroll" tabindex="0" :aria-label="label">
       <slot />
     </div>
     <Button
@@ -246,7 +249,7 @@ onBeforeUnmount(() => {
       :aria-controls="tableId"
       @click="expanded = !expanded"
     >
-      {{ expanded ? '收起长表' : `显示全部 ${rowCount} 行` }}
+      {{ expanded ? t.tableCollapse : `${t.tableShowAllPrefix}${rowCount}${t.tableShowAllSuffix}` }}
     </Button>
     <span class="sr-only" role="status" aria-live="polite">{{ announcement }}</span>
   </section>
