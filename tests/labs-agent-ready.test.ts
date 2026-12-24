@@ -4,11 +4,13 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { createSSRApp, h, nextTick, ref, type Component } from 'vue'
 import { renderToString } from 'vue/server-renderer'
 
+const currentLang = ref('en-US')
+
 vi.mock('vitepress', () => ({
   withBase: (p: string) => p,
   useRoute: () => ({ path: '/' }),
   useRouter: () => ({ go: vi.fn() }),
-  useData: () => ({ lang: ref('en-US'), page: ref({ relativePath: 'index.md' }) }),
+  useData: () => ({ lang: currentLang, page: ref({ relativePath: 'index.md' }) }),
 }))
 
 import ZeroToHeroEvolutionLab from '../docs/.vitepress/theme/labs/ZeroToHeroEvolutionLab.vue'
@@ -75,11 +77,16 @@ const ALL_LABS: Array<{ name: string; component: Component; props?: Record<strin
   { name: 'RoamHarnessCodemodeLab (R.4)', component: RoamHarnessCodemodeLab },
 ]
 
+const HANZI_RE = /[\u4e00-\u9fff]/
+const KANA_RE = /[\u3040-\u30ff]/
+const HANGUL_RE = /[\uac00-\ud7af]/
+
 const agent = createAgent()
 const mounted: Array<{ unmount: () => void }> = []
 
 afterEach(() => {
   while (mounted.length) mounted.pop()?.unmount()
+  currentLang.value = 'en-US'
 })
 
 function activeControls() {
@@ -88,33 +95,58 @@ function activeControls() {
     .filter((entry) => !entry.offPage && entry.component !== 'more' && entry.component !== 'closed')
 }
 
-describe('All 28 Pi Agent, Pi Durable & Pi Roam interactive labs: SSR + WebMCP agent compliance', () => {
+describe('All 28 Pi Agent, Pi Durable & Pi Roam interactive labs: SSR, 4-locale i18n & WebMCP compliance', () => {
   for (const lab of ALL_LABS) {
-    it(`${lab.name} renders cleanly under SSR and exposes named agent controls`, async () => {
-      const html = await renderToString(createSSRApp({ render: () => h(lab.component, lab.props) }))
-      expect(html.length).toBeGreaterThan(100)
+    it(`${lab.name} renders cleanly under SSR, localizes across 4 locales, and exposes named agent controls`, async () => {
+      for (const lang of ['en-US', 'zh-CN', 'ja-JP', 'ko-KR'] as const) {
+        currentLang.value = lang
+        const html = await renderToString(createSSRApp({ render: () => h(lab.component, lab.props) }))
+        expect(html.length).toBeGreaterThan(100)
 
-      const wrapper = mount(lab.component, {
-        attachTo: document.body,
-        props: lab.props,
-      })
-      mounted.push(wrapper)
-      await nextTick()
+        const wrapper = mount(lab.component, {
+          attachTo: document.body,
+          props: lab.props,
+        })
+        mounted.push(wrapper)
+        await nextTick()
 
-      const controls = activeControls()
-      expect(controls.length, `${lab.name} should register at least 1 ui-sdk control`).toBeGreaterThan(0)
-      for (const entry of controls) {
-        expect(entry.label, `${lab.name}: ${entry.component} (${entry.ref}) is missing a label`).toBeTruthy()
+        const text = wrapper.text()
+        const controls = activeControls()
+        expect(controls.length, `${lab.name} (${lang}) should register at least 1 ui-sdk control`).toBeGreaterThan(0)
+        for (const entry of controls) {
+          expect(entry.label, `${lab.name} (${lang}): ${entry.component} (${entry.ref}) is missing a label`).toBeTruthy()
+          if (lang === 'en-US' || lang === 'ko-KR') {
+            expect(
+              HANZI_RE.test(entry.label ?? ''),
+              `${lab.name} (${lang}) control label leaked Chinese: ${entry.label}`,
+            ).toBe(false)
+          }
+        }
+
+        if (lang === 'en-US') {
+          expect(HANZI_RE.test(text), `${lab.name} (en-US) rendered text leaked Chinese`).toBe(false)
+        } else if (lang === 'zh-CN') {
+          expect(HANZI_RE.test(text), `${lab.name} (zh-CN) should render Chinese text`).toBe(true)
+        } else if (lang === 'ja-JP') {
+          expect(KANA_RE.test(text), `${lab.name} (ja-JP) should render Japanese kana`).toBe(true)
+        } else if (lang === 'ko-KR') {
+          expect(HANGUL_RE.test(text), `${lab.name} (ko-KR) should render Korean Hangul`).toBe(true)
+          expect(HANZI_RE.test(text), `${lab.name} (ko-KR) rendered text leaked Chinese`).toBe(false)
+        }
+
+        wrapper.unmount()
+        mounted.pop()
       }
     })
   }
 
   it('agent can step PiLoopSim and trigger DurableCrashReplayLab recovery via act()', async () => {
+    currentLang.value = 'en-US'
     const loopWrapper = mount(PiLoopSim, { attachTo: document.body })
     mounted.push(loopWrapper)
     await nextTick()
     const loopSnap = activeControls()
-    const presetBtn = loopSnap.find((c) => (c.label ?? '').includes('输出截断 length'))
+    const presetBtn = loopSnap.find((c) => /length/i.test(c.label ?? '') && c.component === 'button')
     expect(presetBtn).toBeTruthy()
     const stepRes = await agent.act({
       steps: [{ ref: presetBtn!.ref, action: 'press' }],
@@ -130,7 +162,7 @@ describe('All 28 Pi Agent, Pi Durable & Pi Roam interactive labs: SSR + WebMCP a
     mounted.push(crashWrapper)
     await nextTick()
     const crashSnap = activeControls()
-    const resumeBtn = crashSnap.find((c) => (c.label ?? '').includes('resume'))
+    const resumeBtn = crashSnap.find((c) => /resume/i.test(c.label ?? ''))
     expect(resumeBtn).toBeTruthy()
     const crashRes = await agent.act({
       steps: [{ ref: resumeBtn!.ref, action: 'press' }],

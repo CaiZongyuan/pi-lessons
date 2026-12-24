@@ -110,7 +110,7 @@ function scanMarkdown(dir) {
   for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
     const full = path.join(dir, entry.name)
     if (entry.isDirectory()) {
-      if (entry.name.startsWith('.') || entry.name === 'public') continue
+      if (entry.name.startsWith('.') || entry.name === 'public' || entry.name === 'snippets') continue
       scanMarkdown(full)
     } else if (entry.name.endsWith('.md')) {
       const content = fs.readFileSync(full, 'utf8')
@@ -132,15 +132,20 @@ function scanMarkdown(dir) {
       if (locale !== 'zh-CN') {
         const title = extractFrontmatterTitle(content, rel)
         const book = bookNameFromRoute(route)
+        const chMatch = /\/ch(\d{2})\//.exec(route)
         const chapter = route.endsWith('/zero-to-hero')
-          ? 'Lesson 0 · Zero to Hero'
+          ? '00 · Zero to Hero'
           : route.includes('/changelog')
             ? 'Changelog'
             : route.includes('/contributing')
               ? 'Contributing'
-              : route.endsWith('/')
-                ? 'Overview'
-                : 'Guide'
+              : route.includes('/reference/')
+                ? 'Reference'
+                : chMatch
+                  ? `Ch ${chMatch[1]}`
+                  : route.endsWith('/')
+                    ? 'Overview'
+                    : 'Guide'
         scannedSections.push({
           id: `sec:${route}`,
           locale,
@@ -287,11 +292,9 @@ const figureEntries = metaList
       .map(String),
   }))
 
-fs.writeFileSync(
-  path.join(generatedDir, 'search-index.json'),
-  JSON.stringify({ sections, figures: figureEntries }),
-  'utf8',
-)
+const searchPayload = JSON.stringify({ sections, figures: figureEntries })
+fs.writeFileSync(path.join(generatedDir, 'search-index.json'), searchPayload, 'utf8')
+fs.writeFileSync(path.join(publicFigureDir, '_search-index.json'), searchPayload, 'utf8')
 
 console.log(
   `Prepared ${count} lazy figure JSONs, ${sections.length} searchable sections across 4 locales, and ${figureEntries.length} searchable figures.`,

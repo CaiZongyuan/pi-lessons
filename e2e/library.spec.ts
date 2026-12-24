@@ -202,20 +202,12 @@ test('all built pages across 4 locales preserve figure/table counts, unique IDs,
   expect(zhRoamFigures).toBe(4)
   expect(zhRoamTables).toBeGreaterThanOrEqual(18)
 
-  // Japanese & Korean Zero-to-Hero locales
+  // Japanese & Korean full editions (mirroring English 32-page structure + changelog/contributing)
+  const mirroredPages = enPages.filter((p) => p !== 'index.html')
   for (const loc of ['ja', 'ko']) {
-    for (const rel of [
-      `${loc}/index.html`,
-      `${loc}/changelog.html`,
-      `${loc}/contributing.html`,
-      `${loc}/pi-agent/index.html`,
-      `${loc}/pi-agent/zero-to-hero.html`,
-      `${loc}/pi-durable/index.html`,
-      `${loc}/pi-durable/zero-to-hero.html`,
-      `${loc}/pi-roam/index.html`,
-      `${loc}/pi-roam/zero-to-hero.html`,
-    ]) {
-      auditHtml(rel)
+    auditHtml(`${loc}/index.html`)
+    for (const rel of mirroredPages) {
+      auditHtml(`${loc}/${rel}`)
     }
   }
 })
@@ -327,47 +319,7 @@ test('4-language Pi Technical Library E2E: default English home, Zero-to-Hero la
   await page.getByRole('button', { name: '切换左侧书籍目录' }).click()
   await page.getByRole('button', { name: '切换右侧本页大纲' }).click()
 
-  // 5. Key routes across all 4 locales
-  const routesToVerify = [
-    'changelog',
-    'contributing',
-    'pi-agent/zero-to-hero',
-    'pi-agent/ch02/auth-cost-retries',
-    'pi-agent/ch03/agent-loop',
-    'pi-agent/ch04/coding-agent-core',
-    'pi-agent/ch08/v111-pi-schema-gondolin',
-    'pi-durable/zero-to-hero',
-    'pi-durable/ch01/atomic-commit-gate',
-    'pi-durable/ch05/tasks-sleeping-signals',
-    'pi-durable/ch11/chord-and-pi-env',
-    'pi-roam/zero-to-hero',
-    'pi-roam/ch03/things-and-world',
-    'pi-roam/ch06/apps-widgets-terminals',
-    'zh-CN/pi-agent/zero-to-hero',
-    'zh-CN/pi-agent/ch03/agent-loop',
-    'zh-CN/pi-agent/ch08/evolution-104-to-111',
-    'zh-CN/pi-durable/zero-to-hero',
-    'zh-CN/pi-durable/ch01/section-04',
-    'zh-CN/pi-durable/ch11/section-03',
-    'zh-CN/pi-roam/zero-to-hero',
-    'zh-CN/pi-roam/ch03/roles-world-engine',
-    'zh-CN/pi-roam/ch06/widgets-terminals',
-    'ja/pi-agent/zero-to-hero',
-    'ja/pi-durable/zero-to-hero',
-    'ja/pi-roam/zero-to-hero',
-    'ko/pi-agent/zero-to-hero',
-    'ko/pi-durable/zero-to-hero',
-    'ko/pi-roam/zero-to-hero',
-  ]
-
-  for (const route of routesToVerify) {
-    await page.goto(`${baseUrl}${route}`, { waitUntil: 'networkidle' })
-    const overflow = await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth)
-    expect(overflow, `Desktop horizontal overflow on ${route}`).toBe(false)
-    await expect(page.locator('.figure-missing')).toHaveCount(0)
-  }
-
-  // 6. Verify WebMCP Agent drawer + real-browser contrast >= 4.5:1 on Pi Roam lab
+  // 5. Verify WebMCP Agent drawer + real-browser contrast >= 4.5:1 on Pi Roam lab
   await page.goto(`${baseUrl}pi-roam/ch03/things-and-world`, { waitUntil: 'networkidle' })
   await expect(page.locator('[data-figure-id="R.2"]')).toBeVisible()
   await page.getByRole('button', { name: /Open WebMCP Agent Snapshot Drawer/ }).click()
@@ -402,7 +354,7 @@ test('4-language Pi Technical Library E2E: default English home, Zero-to-Hero la
   })
   expect(contrastCheck.ok, `Invariant text contrast too low: ${contrastCheck.ratio}`).toBe(true)
 
-  // 7. Mobile viewport check (390x844) across all 4 locales
+  // 6. Mobile viewport check (390x844) across all 4 locales
   await page.setViewportSize({ width: 390, height: 844 })
   for (const route of [
     '',
@@ -420,4 +372,80 @@ test('4-language Pi Technical Library E2E: default English home, Zero-to-Hero la
   expect(pageErrors, `Page errors: ${pageErrors.join('; ')}`).toEqual([])
   expect(httpErrors, `HTTP errors: ${httpErrors.join('; ')}`).toEqual([])
   expect(externalRequests, `Unexpected external requests: ${externalRequests.join('; ')}`).toEqual([])
+})
+
+test('4-language chapter routes, smart cross-locale switcher (zero 404s), and localized labs', async ({ page }) => {
+  const consoleErrors: string[] = []
+  const pageErrors: string[] = []
+  const httpErrors: string[] = []
+
+  page.on('console', (msg) => {
+    if (msg.type() === 'error') consoleErrors.push(msg.text())
+  })
+  page.on('pageerror', (err) => pageErrors.push(err.message))
+  page.on('response', (res) => {
+    if (res.status() >= 400) httpErrors.push(`${res.status()} ${res.url()}`)
+  })
+
+  await page.setViewportSize({ width: 1440, height: 900 })
+
+  const routesToVerify = [
+    'changelog',
+    'contributing',
+    'pi-agent/zero-to-hero',
+    'pi-agent/ch02/auth-cost-retries',
+    'pi-agent/ch03/agent-loop',
+    'pi-agent/ch04/coding-agent-core',
+    'pi-agent/ch08/v111-pi-schema-gondolin',
+    'pi-durable/zero-to-hero',
+    'pi-durable/ch01/atomic-commit-gate',
+    'pi-durable/ch05/tasks-sleeping-signals',
+    'pi-durable/ch11/chord-and-pi-env',
+    'pi-roam/zero-to-hero',
+    'pi-roam/ch03/things-and-world',
+    'pi-roam/ch06/apps-widgets-terminals',
+    'zh-CN/pi-agent/zero-to-hero',
+    'zh-CN/pi-agent/ch03/agent-loop',
+    'zh-CN/pi-durable/ch01/section-04',
+    'zh-CN/pi-roam/ch03/roles-world-engine',
+    'ja/pi-agent/ch03/agent-loop',
+    'ja/pi-agent/ch04/coding-agent-core',
+    'ja/pi-durable/ch05/tasks-sleeping-signals',
+    'ja/pi-roam/ch03/things-and-world',
+    'ko/pi-agent/ch03/agent-loop',
+    'ko/pi-agent/ch04/coding-agent-core',
+    'ko/pi-durable/ch05/tasks-sleeping-signals',
+    'ko/pi-roam/ch03/things-and-world',
+  ]
+
+  for (const route of routesToVerify) {
+    await page.goto(`${baseUrl}${route}`, { waitUntil: 'networkidle' })
+    const overflow = await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth)
+    expect(overflow, `Desktop horizontal overflow on ${route}`).toBe(false)
+    await expect(page.locator('.figure-missing')).toHaveCount(0)
+  }
+
+  // Verify smart cross-locale switcher links jump to matching chapters (zero 404s)
+  await page.goto(`${baseUrl}pi-durable/ch05/tasks-sleeping-signals`, { waitUntil: 'networkidle' })
+  const localeHrefs = await page.evaluate(() =>
+    Array.from(document.querySelectorAll('.VPNavBarTranslations a')).map((a) => a.getAttribute('href') || ''),
+  )
+  expect(localeHrefs.some((h) => h.includes('/ja/pi-durable/ch05/tasks-sleeping-signals'))).toBe(true)
+  expect(localeHrefs.some((h) => h.includes('/ko/pi-durable/ch05/tasks-sleeping-signals'))).toBe(true)
+  expect(localeHrefs.some((h) => h.includes('/zh-CN/pi-durable/ch05/section-01'))).toBe(true)
+
+  // Verify English & Korean labs render with zero leaked Chinese characters, and JA renders kana
+  for (const labRoute of ['pi-agent/ch03/agent-loop', 'ko/pi-roam/ch03/things-and-world', 'ko/pi-agent/ch04/coding-agent-core']) {
+    await page.goto(`${baseUrl}${labRoute}`, { waitUntil: 'networkidle' })
+    const labText = await page.locator('.interactive-figure-shell, .manual-figure').first().innerText()
+    expect(/[\u4e00-\u9fff]/.test(labText), `Leaked Chinese characters in ${labRoute} lab`).toBe(false)
+  }
+
+  await page.goto(`${baseUrl}ja/pi-durable/ch05/tasks-sleeping-signals`, { waitUntil: 'networkidle' })
+  const jaLabText = await page.locator('.interactive-figure-shell').first().innerText()
+  expect(/[\u3040-\u30ff]/.test(jaLabText), 'Expected Japanese kana inside JA lab').toBe(true)
+
+  expect(consoleErrors, `Console errors: ${consoleErrors.join('; ')}`).toEqual([])
+  expect(pageErrors, `Page errors: ${pageErrors.join('; ')}`).toEqual([])
+  expect(httpErrors, `HTTP errors: ${httpErrors.join('; ')}`).toEqual([])
 })

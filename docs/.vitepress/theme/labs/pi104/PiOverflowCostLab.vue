@@ -17,26 +17,22 @@ import {
 } from '@ui-sdk/vue/slider'
 import { Tabs, TabsList, TabsPanel, TabsTab } from '@ui-sdk/vue/tabs'
 import { Toolbar, ToolbarButton } from '@ui-sdk/vue/toolbar'
+import { useLocalizedCopy } from '../../lib/i18n'
+import {
+  PI_OVERFLOW_COST_LAB_COPY,
+  type TriageActionId,
+  type TriagePresetId,
+} from './PiOverflowCostLab.i18n'
 
 type TabId = 'triage' | 'cost'
-type TriagePresetId =
-  | 'anthropic-overflow'
-  | 'bedrock-formatted'
-  | 'bedrock-raw'
-  | 'overloaded-529'
-  | 'quota'
-  | 'silent-stop'
-  | 'length-99'
 type ModelId = 'gpt-5.5' | 'claude-opus-5-5'
 
 interface TriagePreset {
   readonly id: TriagePresetId
-  readonly label: string
   readonly stopReason: 'error' | 'stop' | 'length'
   readonly errorMessage: string
   readonly defaultInputTokens: number
   readonly outputTokens: number
-  readonly note: string
 }
 
 const CONTEXT_WINDOW = 200_000
@@ -45,69 +41,56 @@ const CLIFF_THRESHOLD = 272_000
 const TRIAGE_PRESETS: readonly TriagePreset[] = [
   {
     id: 'anthropic-overflow',
-    label: 'Anthropic 溢出报错',
     stopReason: 'error',
     errorMessage: 'prompt is too long: 214500 tokens > 200000 maximum',
     defaultInputTokens: 214_500,
     outputTokens: 0,
-    note: '匹配 25 种厂商溢出正则中的 /prompt is too long/i，且不含限流前缀。',
   },
   {
     id: 'bedrock-formatted',
-    label: 'Bedrock 格式化限流',
     stopReason: 'error',
     errorMessage: 'Throttling error: Too many tokens, please wait before trying again.',
     defaultInputTokens: 42_000,
     outputTokens: 0,
-    note: 'Bedrock 适配器格式化为 "Throttling error: …"（bedrock-converse-stream.ts:375）：溢出检查排除了该前缀，但可重试列表没有 "throttling"，结果既不压缩也不重试！',
   },
   {
     id: 'bedrock-raw',
-    label: 'Bedrock 原始 ThrottlingException',
     stopReason: 'error',
     errorMessage: 'ThrottlingException: Too many tokens, please wait before trying again.',
     defaultInputTokens: 42_000,
     outputTokens: 0,
-    note: '若溢出检查直接遇到原始 SDK 文本 "ThrottlingException:"，排除前缀失效，/too many tokens/i 误判为上下文溢出并触发压缩！',
   },
   {
     id: 'overloaded-529',
-    label: '529 Overloaded',
     stopReason: 'error',
     errorMessage: '529 Overloaded: Anthropic API is temporarily overloaded',
     defaultInputTokens: 48_000,
     outputTokens: 0,
-    note: '不是溢出；不命中配额/计费排除词，命中可重试过载模式 → 触发 2s / 4s / 8s 指数退避重试。',
   },
   {
     id: 'quota',
-    label: '额度耗尽',
     stopReason: 'error',
     errorMessage: '429 insufficient_quota: You exceeded your current quota, please check billing.',
     defaultInputTokens: 36_000,
     outputTokens: 0,
-    note: 'isRetryableAssistantError 先检查不可重试列表（insufficient_quota / quota exceeded / billing），直接失败不浪费重试次数。',
   },
   {
     id: 'silent-stop',
-    label: '静默 stop 溢出',
     stopReason: 'stop',
     errorMessage: '',
     defaultInputTokens: 205_000,
     outputTokens: 120,
-    note: '即使 stopReason === "stop"（如 z.ai），只要 input + cacheRead 严格超过 200,000 窗口，isContextOverflow 仍返回 true。尝试拖动滑块降至 200,000 以下观察翻转。',
   },
   {
     id: 'length-99',
-    label: '99% 窗口 length 零输出',
     stopReason: 'length',
     errorMessage: '',
     defaultInputTokens: 198_000,
     outputTokens: 0,
-    note: '条件 3（如 Xiaomi MiMo）：stopReason === "length"、output === 0 且 input + cacheRead ≥ 99% 窗口（198,000）。滑块降到 197,000 即不再判定为溢出。',
   },
 ]
 
+const copy = useLocalizedCopy(PI_OVERFLOW_COST_LAB_COPY)
 const activeTab = ref<TabId>('triage')
 const triagePresetId = ref<TriagePresetId>('bedrock-formatted')
 const triageInputTokens = ref(42_000)
@@ -131,12 +114,13 @@ function onTabChange(v: string | null) {
 }
 
 const triageResult = computed(() => {
+  const c = copy.value
   const p = currentPreset.value
   const tokens = triageInputTokens.value
   const msg = p.errorMessage
 
   let overflow = false
-  let overflowReason = '未命中 3 种上下文溢出条件'
+  let overflowReason = c.overflowReasonNone
 
   if (p.stopReason === 'error') {
     const isFormattedThrottle = /^throttling error:/i.test(msg)
@@ -144,67 +128,76 @@ const triageResult = computed(() => {
     if (matchesOverflowPattern && !isFormattedThrottle) {
       overflow = true
       overflowReason = msg.startsWith('ThrottlingException')
-        ? '未命中 "Throttling error:" 排除前缀，被 /too many tokens/i 误匹配为溢出'
-        : '命中厂商溢出模式（prompt is too long）'
+        ? c.overflowReasonRawThrottleMisclassified
+        : c.overflowReasonProviderPattern
     } else if (isFormattedThrottle) {
-      overflowReason = '命中 "Throttling error:" 限流排除规则 → false'
+      overflowReason = c.overflowReasonFormattedThrottleExcluded
     }
   } else if (p.stopReason === 'stop') {
     if (tokens > CONTEXT_WINDOW) {
       overflow = true
-      overflowReason = `静默溢出：stopReason="stop" 且 ${tokens.toLocaleString()} > ${CONTEXT_WINDOW.toLocaleString()}`
+      overflowReason = c.overflowReasonSilentStopOverflow(
+        tokens.toLocaleString(),
+        CONTEXT_WINDOW.toLocaleString(),
+      )
     } else {
-      overflowReason = `未超过窗口：${tokens.toLocaleString()} ≤ ${CONTEXT_WINDOW.toLocaleString()}`
+      overflowReason = c.overflowReasonWithinWindow(
+        tokens.toLocaleString(),
+        CONTEXT_WINDOW.toLocaleString(),
+      )
     }
   } else if (p.stopReason === 'length') {
     const ratio = tokens / CONTEXT_WINDOW
+    const pctStr = (ratio * 100).toFixed(1)
     if (p.outputTokens === 0 && ratio >= 0.99) {
       overflow = true
-      overflowReason = `长度溢出：output=0 且占用 ${(ratio * 100).toFixed(1)}% ≥ 99.0%`
+      overflowReason = c.overflowReasonLengthOverflow(pctStr)
     } else {
-      overflowReason = `占用 ${(ratio * 100).toFixed(1)}% < 99.0%，按普通 maxTokens 截断处理`
+      overflowReason = c.overflowReasonLengthNormal(pctStr)
     }
   }
 
   let retryable = false
-  let retryReason = 'isRetryableAssistantError 仅检查 stopReason === "error"'
+  let retryReason = c.retryReasonOnlyError
   if (p.stopReason === 'error') {
     if (/insufficient_quota|quota exceeded|billing/i.test(msg)) {
       retryable = false
-      retryReason = '先命中不可重试规则（insufficient_quota / billing）→ false'
+      retryReason = c.retryReasonNonRetryable
     } else if (/overloaded|529|rate limit|stream ended before message_stop/i.test(msg)) {
       retryable = true
-      retryReason = '通过不可重试排除并命中可重试模式（529 Overloaded）→ true'
+      retryReason = c.retryReasonOverloaded
     } else if (/throttling/i.test(msg)) {
       retryable = false
-      retryReason = '可重试正则表中不包含 "throttling" 关键词 → false'
+      retryReason = c.retryReasonThrottlingMissing
     } else {
       retryable = false
-      retryReason = '未命中可重试提供商模式 → false'
+      retryReason = c.retryReasonNoMatch
     }
   }
 
-  let action: '压缩并重试' | '退避重试' | '直接失败' | '正常结束 / 常规截断'
+  let actionId: TriageActionId
   let actionTone: 'teal' | 'amber' | 'rose'
   let actionChip: 'teal' | 'amber' | 'rose' | 'blue'
 
   if (overflow) {
-    action = '压缩并重试'
+    actionId = 'compact-retry'
     actionTone = p.id === 'bedrock-raw' ? 'amber' : 'teal'
     actionChip = p.id === 'bedrock-raw' ? 'amber' : 'teal'
   } else if (retryable) {
-    action = '退避重试'
+    actionId = 'backoff-retry'
     actionTone = 'teal'
     actionChip = 'blue'
   } else if (p.stopReason === 'error') {
-    action = '直接失败'
+    actionId = 'fail-fast'
     actionTone = 'rose'
     actionChip = 'rose'
   } else {
-    action = '正常结束 / 常规截断'
+    actionId = 'normal-end'
     actionTone = 'teal'
     actionChip = 'teal'
   }
+
+  const actionCopy = c.actions[actionId]
 
   return {
     overflow,
@@ -212,7 +205,9 @@ const triageResult = computed(() => {
     retryable,
     retryReason,
     retrySkipped: overflow,
-    action,
+    actionId,
+    actionLabel: actionCopy.label,
+    actionDesc: actionCopy.desc,
     actionTone,
     actionChip,
     pct: Math.round((tokens / CONTEXT_WINDOW) * 1000) / 10,
@@ -321,23 +316,23 @@ function fmtUsd(val: number): string {
   <div class="pi-lab">
     <header class="oc-header">
       <div class="oc-title-row">
-        <span class="pi-lab-label">CH 2.4 SUPPLEMENT</span>
-        <strong>互动实验室 · 请求失败分诊与分级计费悬崖</strong>
+        <span class="pi-lab-label">{{ copy.eyebrow }}</span>
+        <strong>{{ copy.title }}</strong>
       </div>
       <span class="pi-chip teal">calculateCost · isContextOverflow · isRetryableAssistantError</span>
     </header>
 
     <Tabs :value="activeTab" @value-change="onTabChange">
-      <TabsList aria-label="请求失败与计费分析视图">
-        <TabsTab value="triage">失败分诊顺序</TabsTab>
-        <TabsTab value="cost">分级计费悬崖</TabsTab>
+      <TabsList :aria-label="copy.tabsAria">
+        <TabsTab value="triage">{{ copy.tabTriage }}</TabsTab>
+        <TabsTab value="cost">{{ copy.tabCost }}</TabsTab>
       </TabsList>
 
       <TabsPanel value="triage">
         <div class="pi-lab">
           <div class="pi-lab-controls">
-            <span class="pi-lab-label">错误与边界预设</span>
-            <Toolbar aria-label="错误响应预设场景">
+            <span class="pi-lab-label">{{ copy.presetsLabel }}</span>
+            <Toolbar :aria-label="copy.presetsToolbarAria">
               <ToolbarButton
                 v-for="preset in TRIAGE_PRESETS"
                 :key="preset.id"
@@ -345,7 +340,7 @@ function fmtUsd(val: number): string {
                 :aria-pressed="triagePresetId === preset.id"
                 @click="selectTriagePreset(preset)"
               >
-                {{ preset.label }}
+                {{ copy.presets[preset.id].label }}
               </ToolbarButton>
             </Toolbar>
           </div>
@@ -360,13 +355,13 @@ function fmtUsd(val: number): string {
               @value-change="onTriageSlider"
             >
               <div class="oc-slider-head">
-                <span class="pi-lab-label">input + cacheRead（对照 200,000 上下文窗口）</span>
+                <span class="pi-lab-label">{{ copy.triageSliderLabel }}</span>
                 <SliderValue />
               </div>
               <SliderControl>
                 <SliderTrack>
                   <SliderIndicator />
-                  <SliderThumb aria-label="分诊输入与缓存读取总量" />
+                  <SliderThumb :aria-label="copy.triageSliderThumbAria" />
                 </SliderTrack>
               </SliderControl>
             </Slider>
@@ -384,7 +379,7 @@ function fmtUsd(val: number): string {
               "
             >
               <div class="oc-slider-head">
-                <MeterLabel class="pi-lab-label">分诊上下文窗口占比</MeterLabel>
+                <MeterLabel class="pi-lab-label">{{ copy.triageMeterLabel }}</MeterLabel>
                 <MeterValue class="oc-mono-val">
                   {{ triageInputTokens.toLocaleString() }} / 200,000 ({{ triageResult.pct }}%)
                 </MeterValue>
@@ -396,14 +391,14 @@ function fmtUsd(val: number): string {
           </div>
 
           <div class="pi-lab-card">
-            <h4>模拟响应载荷</h4>
+            <h4>{{ copy.payloadCardTitle }}</h4>
             <pre class="pi-code-mini">stopReason: "{{ currentPreset.stopReason }}" · output: {{ currentPreset.outputTokens }} · input+cacheRead: {{ triageInputTokens.toLocaleString() }}
-errorMessage: {{ currentPreset.errorMessage ? `"${currentPreset.errorMessage}"` : '(无错误文本)' }}</pre>
+errorMessage: {{ currentPreset.errorMessage ? `"${currentPreset.errorMessage}"` : copy.noErrorMessage }}</pre>
           </div>
 
           <div class="pi-lab-grid-3">
             <div class="pi-lab-card" :class="{ 'oc-card-hit': triageResult.overflow }">
-              <h4>① isContextOverflow（先执行）</h4>
+              <h4>{{ copy.cardOverflowTitle }}</h4>
               <span class="pi-chip" :class="triageResult.overflow ? 'amber' : 'gray'">
                 overflow = {{ triageResult.overflow }}
               </span>
@@ -414,35 +409,25 @@ errorMessage: {{ currentPreset.errorMessage ? `"${currentPreset.errorMessage}"` 
               class="pi-lab-card"
               :class="{ 'oc-card-dim': triageResult.retrySkipped, 'oc-card-hit': !triageResult.retrySkipped && triageResult.retryable }"
             >
-              <h4>② isRetryableAssistantError（后执行）</h4>
+              <h4>{{ copy.cardRetryTitle }}</h4>
               <span
                 class="pi-chip"
                 :class="triageResult.retrySkipped ? 'gray' : triageResult.retryable ? 'blue' : 'rose'"
               >
-                {{ triageResult.retrySkipped ? '已被溢出分诊短路' : `retryable = ${triageResult.retryable}` }}
+                {{ triageResult.retrySkipped ? copy.retryShortCircuited : `retryable = ${triageResult.retryable}` }}
               </span>
               <p class="oc-desc">{{ triageResult.retryReason }}</p>
             </div>
 
             <div class="pi-lab-card">
-              <h4>③ Pi 最终处置动作</h4>
-              <span class="pi-chip" :class="triageResult.actionChip">{{ triageResult.action }}</span>
-              <p class="oc-desc">
-                {{
-                  triageResult.action === '压缩并重试'
-                    ? '先执行上下文压缩，隐藏失败响应后调用 agent.continue()。'
-                    : triageResult.action === '退避重试'
-                      ? '按 baseDelayMs × 2^(attempt-1)（2s / 4s / 8s）等待后重试。'
-                      : triageResult.action === '直接失败'
-                        ? '终止本次运行并将错误向上游暴露，不再重试也不压缩。'
-                        : '未触发溢出或错误恢复，正常结束本轮。'
-                }}
-              </p>
+              <h4>{{ copy.cardActionTitle }}</h4>
+              <span class="pi-chip" :class="triageResult.actionChip">{{ triageResult.actionLabel }}</span>
+              <p class="oc-desc">{{ triageResult.actionDesc }}</p>
             </div>
           </div>
 
           <motion.div
-            :key="`${triagePresetId}-${triageResult.action}`"
+            :key="`${triagePresetId}-${triageResult.actionId}`"
             :initial="{ opacity: 0.72, y: 3 }"
             :animate="{ opacity: 1, y: 0 }"
             :transition="{ duration: 0.16 }"
@@ -450,7 +435,7 @@ errorMessage: {{ currentPreset.errorMessage ? `"${currentPreset.errorMessage}"` 
             :class="`tone-${triageResult.actionTone}`"
             aria-live="polite"
           >
-            {{ currentPreset.note }}
+            {{ copy.presets[triagePresetId].note }}
           </motion.div>
         </div>
       </TabsPanel>
@@ -459,10 +444,10 @@ errorMessage: {{ currentPreset.errorMessage ? `"${currentPreset.errorMessage}"` 
         <div class="pi-lab">
           <div class="pi-lab-controls oc-cost-bar">
             <div class="oc-inline">
-              <span class="pi-lab-label">模型</span>
+              <span class="pi-lab-label">{{ copy.modelLabel }}</span>
               <SegmentedControl
                 :value="costModel"
-                aria-label="计费模型目录选择"
+                :aria-label="copy.modelControlAria"
                 @value-change="setCostModel"
               >
                 <SegmentedControlIndicator />
@@ -471,11 +456,11 @@ errorMessage: {{ currentPreset.errorMessage ? `"${currentPreset.errorMessage}"` 
               </SegmentedControl>
             </div>
 
-            <Toolbar aria-label="计费悬崖快速定位">
-              <ToolbarButton @click="jumpToCliff('272000')">停在 272,000 临界点</ToolbarButton>
-              <ToolbarButton @click="jumpToCliff('272001')">加 1 Token 跨过 272,001</ToolbarButton>
-              <ToolbarButton @click="jumpToCliff('opus-5m')">Opus 默认 5m 缓存</ToolbarButton>
-              <ToolbarButton @click="jumpToCliff('opus-1h')">Opus 1h 缓存 (2× input)</ToolbarButton>
+            <Toolbar :aria-label="copy.cliffToolbarAria">
+              <ToolbarButton @click="jumpToCliff('272000')">{{ copy.cliffBtn272000 }}</ToolbarButton>
+              <ToolbarButton @click="jumpToCliff('272001')">{{ copy.cliffBtn272001 }}</ToolbarButton>
+              <ToolbarButton @click="jumpToCliff('opus-5m')">{{ copy.cliffBtnOpus5m }}</ToolbarButton>
+              <ToolbarButton @click="jumpToCliff('opus-1h')">{{ copy.cliffBtnOpus1h }}</ToolbarButton>
             </Toolbar>
           </div>
 
@@ -491,14 +476,14 @@ errorMessage: {{ currentPreset.errorMessage ? `"${currentPreset.errorMessage}"` 
             >
               <div class="oc-slider-head">
                 <span class="pi-lab-label">
-                  新输入 input（固定 cacheRead = {{ costBreakdown.cacheRead.toLocaleString() }}，output = 1,000）
+                  {{ copy.newInputSliderLabel(costBreakdown.cacheRead.toLocaleString()) }}
                 </span>
                 <SliderValue />
               </div>
               <SliderControl>
                 <SliderTrack>
                   <SliderIndicator />
-                  <SliderThumb aria-label="计费新输入 Token 数量" />
+                  <SliderThumb :aria-label="copy.newInputThumbAria" />
                 </SliderTrack>
               </SliderControl>
             </Slider>
@@ -512,13 +497,13 @@ errorMessage: {{ currentPreset.errorMessage ? `"${currentPreset.errorMessage}"` 
               @value-change="onCache1hSlider"
             >
               <div class="oc-slider-head">
-                <span class="pi-lab-label">1 小时缓存写入 cacheWrite1h（按基础 input 费率 × 2 计费）</span>
+                <span class="pi-lab-label">{{ copy.cache1hSliderLabel }}</span>
                 <SliderValue />
               </div>
               <SliderControl>
                 <SliderTrack>
                   <SliderIndicator />
-                  <SliderThumb aria-label="Anthropic 1 小时缓存写入量" />
+                  <SliderThumb :aria-label="copy.cache1hThumbAria" />
                 </SliderTrack>
               </SliderControl>
             </Slider>
@@ -537,10 +522,9 @@ errorMessage: {{ currentPreset.errorMessage ? `"${currentPreset.errorMessage}"` 
                 "
               >
                 <div class="oc-slider-head">
-                  <MeterLabel class="pi-lab-label">计费总输入相对 272,000 悬崖阈值</MeterLabel>
+                  <MeterLabel class="pi-lab-label">{{ copy.cliffMeterLabel }}</MeterLabel>
                   <MeterValue class="oc-mono-val">
-                    {{ costBreakdown.totalInputTokens.toLocaleString() }} / 272,000
-                    {{ costBreakdown.tierTriggered ? '（已跨过阶梯悬崖！）' : '' }}
+                    {{ costBreakdown.totalInputTokens.toLocaleString() }} / 272,000{{ costBreakdown.tierTriggered ? copy.cliffCrossedSuffix : '' }}
                   </MeterValue>
                 </div>
                 <MeterTrack>
@@ -549,7 +533,7 @@ errorMessage: {{ currentPreset.errorMessage ? `"${currentPreset.errorMessage}"` 
               </Meter>
               <div class="oc-cliff-axis">
                 <span>0</span>
-                <span class="oc-cliff-mark">▲ 272,000 阶梯阈值 (inputTokens &gt; 272,000)</span>
+                <span class="oc-cliff-mark">{{ copy.cliffAxisMark }}</span>
                 <span>300k</span>
               </div>
             </div>
@@ -557,14 +541,14 @@ errorMessage: {{ currentPreset.errorMessage ? `"${currentPreset.errorMessage}"` 
 
           <div class="pi-lab-grid-2">
             <div class="pi-lab-card">
-              <h4>单次请求逐项计费明细</h4>
+              <h4>{{ copy.breakdownTitle }}</h4>
               <table class="oc-table">
                 <thead>
                   <tr>
-                    <th>项</th>
-                    <th>Token</th>
-                    <th>费率 ($/1M)</th>
-                    <th>金额</th>
+                    <th>{{ copy.colItem }}</th>
+                    <th>{{ copy.colTokens }}</th>
+                    <th>{{ copy.colRate }}</th>
+                    <th>{{ copy.colAmount }}</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -590,7 +574,7 @@ errorMessage: {{ currentPreset.errorMessage ? `"${currentPreset.errorMessage}"` 
                     <td><code>cacheWrite</code></td>
                     <td>
                       {{ costBreakdown.cacheWrite.toLocaleString() }}
-                      <small v-if="costBreakdown.longWrite > 0">(含 1h {{ costBreakdown.longWrite.toLocaleString() }})</small>
+                      <small v-if="costBreakdown.longWrite > 0">{{ copy.cacheWrite1hNote(costBreakdown.longWrite.toLocaleString()) }}</small>
                     </td>
                     <td>
                       <template v-if="costBreakdown.longWrite > 0 && costBreakdown.shortWrite > 0">
@@ -608,7 +592,7 @@ errorMessage: {{ currentPreset.errorMessage ? `"${currentPreset.errorMessage}"` 
             </div>
 
             <div class="pi-lab-card oc-total-card">
-              <h4>TOTAL COST · 阶梯重定价冲击</h4>
+              <h4>{{ copy.totalCardTitle }}</h4>
               <div class="oc-total-num" :class="{ 'is-cliff': costBreakdown.tierTriggered }">
                 {{ fmtUsd(costBreakdown.totalCost) }}
               </div>
@@ -617,20 +601,16 @@ errorMessage: {{ currentPreset.errorMessage ? `"${currentPreset.errorMessage}"` 
                   {{
                     costBreakdown.isGpt
                       ? costBreakdown.tierTriggered
-                        ? '高阶梯生效（整单含 output 重定价）'
-                        : '基础阶梯生效（≤ 272,000）'
-                      : '无阶梯阈值（关注 1h 缓存 2× input）'
+                        ? copy.tierGptHigh
+                        : copy.tierGptBase
+                      : copy.tierOpusFlat
                   }}
                 </span>
                 <span v-if="costBreakdown.isGpt && costBreakdown.tierTriggered" class="pi-chip amber">
-                  相对 $0.490000 ≈ {{ costBreakdown.ratioVsCliff.toFixed(2) }}×
+                  {{ copy.ratioVsBaseChip(costBreakdown.ratioVsCliff.toFixed(2)) }}
                 </span>
               </div>
-              <pre class="pi-code-mini oc-mt">原书实测对照（ai/models.ts:1198）：
-gpt-5.5 @ 272,000 → $0.490000
-gpt-5.5 @ 272,001 → $0.965010（+1 token ≈ 2×）
-opus-5-5 5m 缓存  → $0.148000
-opus-5-5 1h 缓存  → $0.208000（cacheWrite $0.10→$0.16）</pre>
+              <pre class="pi-code-mini oc-mt">{{ copy.referenceBenchmarks }}</pre>
             </div>
           </div>
 
@@ -644,13 +624,13 @@ opus-5-5 1h 缓存  → $0.208000（cacheWrite $0.10→$0.16）</pre>
             aria-live="polite"
           >
             <template v-if="costBreakdown.isGpt && costBreakdown.tierTriggered">
-              已跨越 272,000 悬崖！calculateCost() 按 input + cacheRead + cacheWrite 的总和判定阶梯，一旦严格大于 272,000，新阶梯会为整次请求的每一部分重新定价——不仅 input 翻倍 ($5→$10)、cacheRead 翻倍 ($0.5→$1)，连 1,000 个 output token 也从 $30/M 涨到 $45/M。
+              {{ copy.costInvariantGptCliff }}
             </template>
             <template v-else-if="costBreakdown.isGpt">
-              当前总输入 {{ costBreakdown.totalInputTokens.toLocaleString() }} ≤ 272,000，命中基础费率。点击「加 1 Token 跨过 272,001」即可观察仅增加 1 个新输入 token 如何令总账单从 $0.490000 跃升至 $0.965010。
+              {{ copy.costInvariantGptBase(costBreakdown.totalInputTokens.toLocaleString()) }}
             </template>
             <template v-else>
-              claude-opus-5-5 没有 272k 阶梯，但 1 小时缓存写入（cacheWrite1h）按基础 input 费率的 2 倍（$4 × 2 = $8/M）而非默认缓存写入费率（$5/M）计费：20,000 token 的写入费用从 $0.100000 升至 $0.160000。
+              {{ copy.costInvariantOpus }}
             </template>
           </motion.div>
         </div>

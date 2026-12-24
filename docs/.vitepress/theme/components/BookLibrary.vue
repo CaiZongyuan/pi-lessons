@@ -1,8 +1,11 @@
 <script setup lang="ts">
-import { computed } from 'vue'
+import { computed, defineAsyncComponent } from 'vue'
 import { withBase } from 'vitepress'
 import { useI18n } from '../lib/i18n'
-import ZeroToHeroEvolutionLab from '../labs/ZeroToHeroEvolutionLab.vue'
+
+const ZeroToHeroEvolutionLab = defineAsyncComponent(
+  () => import('../labs/ZeroToHeroEvolutionLab.vue'),
+)
 
 const { t, localizePath } = useI18n()
 

@@ -133,9 +133,8 @@ Code Mode(`src/codemode-worker.ts`)는 **`CODEMODE_HEAP_BYTES = 64 MiB`** 힙 �
 
 15줄 `stream()`에서 출발해 60줄 `Mini-Pi`, 40줄 원자 `commit(tx)` + 부수효과 샌드위치, Rust `pi-env` 데몬, 그리고 Chord v2 + 55 MiB Worker + Things/World 기반 Pi Roam까지 돌아보았습니다. **어느 계층에도 불필요한 장식은 없습니다.** 모든 추상화는 바로 앞 단계가 실제 운영에서 부딪힌 정확한 실패 조건을 해결하기 위해 존재합니다.
 
+- 1장으로 이어가기 → [Ch 01: Chord v2 커널, Wire v5 K=2 및 4단계 핫 리로드](/ko/pi-roam/ch01/chord-runtime)
 - 이 책의 로드맵으로 → [Pi Roam 홈](/ko/pi-roam/)
-- 전 6장 상세 레퍼런스 (중국어 간체 완역판) → [`/zh-CN/pi-roam/`](/zh-CN/pi-roam/)
 - 라이브러리 홈 (6단계 `LAB Z.0` 체험) → [Pi 기술 라이브러리](/ko/)
-- 한국어 심화 챕터 번역에 참여하기 → [번역 및 기여 가이드](/ko/contributing)
 
 > **Sources:** `packages/chord/src/host/reload-cycle.ts`, `packages/chord/src/host/staging.ts`, `packages/chord/src/remote/provider.ts`, `packages/chord/src/remote/relay.ts`, `apps/roam/src/supervisor.ts`, `apps/roam/src/start-check.ts`, `apps/roam/src/worker.ts`, `apps/roam/src/things/rules.ts`, `apps/roam/src/things/world.ts`, `apps/roam/plugins/harness/codemode.ts`, `apps/roam/plugins/html-widgets/frame.ts`, `apps/roam/plugins/terminals/attach.ts`

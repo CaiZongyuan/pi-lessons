@@ -1,5 +1,6 @@
-import { computed } from 'vue'
+import { computed, type ComputedRef } from 'vue'
 import { useData } from 'vitepress'
+import { mapRouteToLocale } from './locale-routes'
 
 export type SiteLocale = 'en' | 'zh-CN' | 'ja' | 'ko'
 
@@ -58,6 +59,8 @@ export interface UiStrings {
   readonly fullWidthOff: string
   readonly readSourceText: string
   readonly sourcesLabel: string
+  readonly tableDefaultTitle: string
+  readonly tableControlsAria: string
   readonly tableReset: string
   readonly tableExpand: string
   readonly tableRestore: string
@@ -66,6 +69,32 @@ export interface UiStrings {
   readonly tableShowAllPrefix: string
   readonly tableShowAllSuffix: string
   readonly tableCollapse: string
+  readonly tableColumnPrefix: string
+  readonly tableColumnSuffix: string
+  readonly tableResizeAriaPrefix: string
+  readonly tableResizeAriaSuffix: string
+  readonly tableResizeHint: string
+  readonly tableAnnounceWidthPrefix: string
+  readonly tableAnnounceWidthMid: string
+  readonly tableAnnounceWidthSuffix: string
+  readonly tableAnnounceReset: string
+  readonly tableAnnounceExpanded: string
+  readonly tableAnnounceRestored: string
+  readonly figureSelectHint: string
+  readonly figureSelectHintShort: string
+  readonly figureZoomToggleAria: string
+  readonly figureZoomFit: string
+  readonly figureZoomNative: string
+  readonly figureVectorAriaSuffix: string
+  readonly figureLoadVector: string
+  readonly figureMissingPrefix: string
+  readonly figureMissingSuffix: string
+  readonly figureCrashBefore: string
+  readonly figureCrashLine: string
+  readonly figureCrashAfter: string
+  readonly labMissingPrefix: string
+  readonly labMissingSuffix: string
+  readonly supplementOverflowAria: string
   readonly glossaryHeader: string
   readonly glossarySourceLabel: string
   readonly book1Title: string
@@ -130,6 +159,8 @@ const MESSAGES: Record<SiteLocale, UiStrings> = {
     fullWidthOff: 'Full Width',
     readSourceText: 'Read diagram text',
     sourcesLabel: 'Sources & References',
+    tableDefaultTitle: 'Data table',
+    tableControlsAria: 'controls',
     tableReset: 'Reset widths',
     tableExpand: 'Expand table',
     tableRestore: 'Restore view',
@@ -138,6 +169,32 @@ const MESSAGES: Record<SiteLocale, UiStrings> = {
     tableShowAllPrefix: 'Show all ',
     tableShowAllSuffix: ' rows',
     tableCollapse: 'Collapse table',
+    tableColumnPrefix: 'Column ',
+    tableColumnSuffix: '',
+    tableResizeAriaPrefix: 'Resize column “',
+    tableResizeAriaSuffix: '”',
+    tableResizeHint: 'Drag to resize column; arrow keys to fine-tune; Home/End for min/max width',
+    tableAnnounceWidthPrefix: 'Column ',
+    tableAnnounceWidthMid: ' width ',
+    tableAnnounceWidthSuffix: ' px',
+    tableAnnounceReset: 'Column widths reset to automatic fit',
+    tableAnnounceExpanded: 'Table expanded to wide view',
+    tableAnnounceRestored: 'Table restored to standard view',
+    figureSelectHint: 'Select a node to inspect details · Use arrow keys to switch',
+    figureSelectHintShort: 'Structure matches the original manual. Select a node to inspect or switch with arrow keys.',
+    figureZoomToggleAria: 'Toggle native 1:1 scale',
+    figureZoomFit: 'Fit page width',
+    figureZoomNative: '1:1 Native',
+    figureVectorAriaSuffix: ', vector diagram',
+    figureLoadVector: 'Load vector structure diagram',
+    figureMissingPrefix: 'Figure ',
+    figureMissingSuffix: ' is not loaded yet.',
+    figureCrashBefore: 'deploy executed steps 1–6 / 10 with committed progress; fetch_report (replay: "safe") is running concurrently.',
+    figureCrashLine: 'SIGKILL / Process killed',
+    figureCrashAfter: 'New process reads persisted checkpoints: deploy (unsafe) keeps 6 committed lines and synthesizes interrupted; fetch_report (safe) safely reruns from scratch with zero conversation loss.',
+    labMissingPrefix: 'Interactive lab ',
+    labMissingSuffix: ' is not registered.',
+    supplementOverflowAria: 'Interactive Lab: Failure Triage & Tiered Pricing Cliff',
     glossaryHeader: 'Core Concepts (hover or focus to inspect)',
     glossarySourceLabel: 'Source:',
     book1Title: 'Pi Agent',
@@ -200,6 +257,8 @@ const MESSAGES: Record<SiteLocale, UiStrings> = {
     fullWidthOff: '全宽阅读',
     readSourceText: '读取图中文字',
     sourcesLabel: '来源与源码出处',
+    tableDefaultTitle: '数据表',
+    tableControlsAria: '表格控制',
     tableReset: '重置列宽',
     tableExpand: '展开表格',
     tableRestore: '恢复视图',
@@ -208,6 +267,32 @@ const MESSAGES: Record<SiteLocale, UiStrings> = {
     tableShowAllPrefix: '显示全部 ',
     tableShowAllSuffix: ' 行',
     tableCollapse: '收起长表',
+    tableColumnPrefix: '第',
+    tableColumnSuffix: '列',
+    tableResizeAriaPrefix: '调整“',
+    tableResizeAriaSuffix: '”列宽',
+    tableResizeHint: '拖动调整列宽；方向键微调；Home/End 最窄/最宽',
+    tableAnnounceWidthPrefix: '第 ',
+    tableAnnounceWidthMid: ' 列宽度 ',
+    tableAnnounceWidthSuffix: ' 像素',
+    tableAnnounceReset: '已重置为自适应列宽',
+    tableAnnounceExpanded: '表格已拓展至宽视图',
+    tableAnnounceRestored: '表格已恢复常规视图',
+    figureSelectHint: '选择图中节点查看说明 · 方向键切换',
+    figureSelectHintShort: '图中结构与原书对应。选择节点可逐项阅读，方向键可快速切换。',
+    figureZoomToggleAria: '切换原比例缩放',
+    figureZoomFit: '适应页面宽度',
+    figureZoomNative: '1:1 原比例',
+    figureVectorAriaSuffix: '，矢量结构图',
+    figureLoadVector: '加载原书矢量结构图',
+    figureMissingPrefix: '图示 ',
+    figureMissingSuffix: ' 尚未加载。',
+    figureCrashBefore: 'deploy 工具已执行第 1–6 / 10 步并分批提交进度日志；fetch_report（replay: "safe"）同步运行中。',
+    figureCrashLine: 'SIGKILL / 进程强杀',
+    figureCrashAfter: '新进程读取持久化检查点：deploy（unsafe）保留 6 行输出并合成 interrupted；fetch_report（safe）安全从头重跑，对话零丢失。',
+    labMissingPrefix: '交互实验室 ',
+    labMissingSuffix: ' 尚未注册。',
+    supplementOverflowAria: '交互实验室：故障分诊与阶梯计费悬崖',
     glossaryHeader: '核心概念速览（悬停或聚焦预览）',
     glossarySourceLabel: '源码位置：',
     book1Title: 'Pi Agent',
@@ -270,6 +355,8 @@ const MESSAGES: Record<SiteLocale, UiStrings> = {
     fullWidthOff: '全幅表示',
     readSourceText: '図中テキストを表示',
     sourcesLabel: 'ソース・出典',
+    tableDefaultTitle: 'データ表',
+    tableControlsAria: '表の操作',
     tableReset: '列幅をリセット',
     tableExpand: '表を広げる',
     tableRestore: '元の幅に戻す',
@@ -278,22 +365,48 @@ const MESSAGES: Record<SiteLocale, UiStrings> = {
     tableShowAllPrefix: '全 ',
     tableShowAllSuffix: ' 行を表示',
     tableCollapse: '折りたたむ',
+    tableColumnPrefix: '第 ',
+    tableColumnSuffix: ' 列',
+    tableResizeAriaPrefix: '列「',
+    tableResizeAriaSuffix: '」の幅を調整',
+    tableResizeHint: 'ドラッグで列幅調整・矢印キーで微調整・Home/End で最小/最大幅',
+    tableAnnounceWidthPrefix: '第 ',
+    tableAnnounceWidthMid: ' 列の幅 ',
+    tableAnnounceWidthSuffix: ' px',
+    tableAnnounceReset: '列幅を自動調整にリセットしました',
+    tableAnnounceExpanded: '表をワイド表示に広げました',
+    tableAnnounceRestored: '表を標準表示に戻しました',
+    figureSelectHint: 'ノードを選択して詳細を確認 · 矢印キーで切替',
+    figureSelectHintShort: '原書の構造に対応しています。ノードを選択するか矢印キーで順に表示できます。',
+    figureZoomToggleAria: '1:1 原寸表示を切り替え',
+    figureZoomFit: 'ページ幅に合わせる',
+    figureZoomNative: '1:1 原寸',
+    figureVectorAriaSuffix: '、ベクター構造図',
+    figureLoadVector: '原書ベクター構造図を読み込む',
+    figureMissingPrefix: '図解 ',
+    figureMissingSuffix: ' はまだ読み込まれていません。',
+    figureCrashBefore: 'deploy は 1〜6 / 10 ステップの進捗を永続化済み、fetch_report（replay: "safe"）が並行実行中です。',
+    figureCrashLine: 'SIGKILL / プロセス強制終了',
+    figureCrashAfter: '再起動後にチェックポイントを読み込み、deploy（unsafe）は確定済み 6 行を保持して interrupted を合成、fetch_report（safe）は安全に再実行します。',
+    labMissingPrefix: '対話ラボ ',
+    labMissingSuffix: ' は登録されていません。',
+    supplementOverflowAria: '対話ラボ：障害分類と段階課金クリフ',
     glossaryHeader: '主要コンセプト（ホバーまたはフォーカスで確認）',
     glossarySourceLabel: 'ソース：',
     book1Title: 'Pi Agent',
     book1Subtitle: 'ZERO TO HERO · v1.11.0',
     book1Desc: '60 行のツールループから完全なコーディングエージェントへ：ストリーム API、キュー制御、JSONL ツリー、圧縮、pi-schema、MCP、Gondolin。',
-    book1Status: 'Zero-to-Hero 入門 + コアガイド · 11 個の対話ラボ',
+    book1Status: 'Zero-to-Hero 入門 + 全 8 章ガイド · 11 個の対話ラボ',
     book2Title: 'Pi Durable',
     book2Subtitle: 'CRASH-SAFE ENGINE · v1.11.0',
     book2Desc: '任意の SIGKILL から無損失復旧：原子コミット、6 状態 sleeping/Signal、副作用サンドイッチ、グループコミット、Chord 統合、pi-env。',
-    book2Status: 'Zero-to-Hero 入門 + コアガイド · 12 個の対話ラボ',
+    book2Status: 'Zero-to-Hero 入門 + 全 11 章ガイド · 12 個の対話ラボ',
     book3Title: 'Pi Roam',
     book3Subtitle: 'AGENTIC OS · v1.11.0',
     book3Desc: '一人一台の Pi：Chord 4 段階ホットリロード、55 MiB 分離 Worker、ゼロ Cookie 認証、Things/World 権限、HTML ウィジェット、永続 PTY。',
-    book3Status: 'Zero-to-Hero 入門 + コアガイド · 4 個の対話ラボ',
+    book3Status: 'Zero-to-Hero 入門 + 全 6 章ガイド · 4 個の対話ラボ',
     coverFooterLeft: '設計 · 契約 · 実装',
-    coverFooterRight: '日本語ガイド版',
+    coverFooterRight: '日本語完全版',
     changelogLink: '変更履歴',
     contributingLink: '翻訳・コントリビュート',
   },
@@ -340,6 +453,8 @@ const MESSAGES: Record<SiteLocale, UiStrings> = {
     fullWidthOff: '전체 너비',
     readSourceText: '도해 텍스트 보기',
     sourcesLabel: '소스 및 출처',
+    tableDefaultTitle: '데이터 표',
+    tableControlsAria: '표 제어',
     tableReset: '열 너비 초기화',
     tableExpand: '표 넓히기',
     tableRestore: '기본 보기',
@@ -348,25 +463,56 @@ const MESSAGES: Record<SiteLocale, UiStrings> = {
     tableShowAllPrefix: '전체 ',
     tableShowAllSuffix: '행 보기',
     tableCollapse: '표 접기',
+    tableColumnPrefix: '',
+    tableColumnSuffix: '번 열',
+    tableResizeAriaPrefix: '“',
+    tableResizeAriaSuffix: '” 열 너비 조절',
+    tableResizeHint: '드래그하여 열 너비 조절 · 방향키로 미세 조정 · Home/End 최소/최대 너비',
+    tableAnnounceWidthPrefix: '',
+    tableAnnounceWidthMid: '번 열 너비 ',
+    tableAnnounceWidthSuffix: 'px',
+    tableAnnounceReset: '열 너비를 자동 맞춤으로 초기화했습니다',
+    tableAnnounceExpanded: '표를 넓게 펼쳤습니다',
+    tableAnnounceRestored: '표를 기본 너비로 복원했습니다',
+    figureSelectHint: '노드를 선택해 설명 보기 · 방향키로 이동',
+    figureSelectHintShort: '원본 매뉴얼 구조와 일치합니다. 노드를 선택하거나 방향키로 항목을 전환하세요.',
+    figureZoomToggleAria: '1:1 원본 비율 전환',
+    figureZoomFit: '페이지 너비 맞춤',
+    figureZoomNative: '1:1 원본 비율',
+    figureVectorAriaSuffix: ', 벡터 다이어그램',
+    figureLoadVector: '원본 벡터 구조도 불러오기',
+    figureMissingPrefix: '도해 ',
+    figureMissingSuffix: '이(가) 아직 로드되지 않았습니다.',
+    figureCrashBefore: 'deploy 도구가 1–6 / 10단계 진행 로그를 커밋했고, fetch_report(replay: "safe")가 병렬 실행 중입니다.',
+    figureCrashLine: 'SIGKILL / 프로세스 강제 종료',
+    figureCrashAfter: '새 프로세스가 영구 체크포인트를 읽어 deploy(unsafe)는 커밋된 6줄을 보존하며 interrupted를 합성하고, fetch_report(safe)는 처음부터 안전하게 재실행합니다.',
+    labMissingPrefix: '인터랙티브 랩 ',
+    labMissingSuffix: '이(가) 등록되지 않았습니다.',
+    supplementOverflowAria: '인터랙티브 랩: 장애 분류 및 계단식 요금 절벽',
     glossaryHeader: '핵심 개념 빠른 보기 (마우스 오버 또는 포커스)',
     glossarySourceLabel: '소스:',
     book1Title: 'Pi Agent',
     book1Subtitle: 'ZERO TO HERO · v1.11.0',
     book1Desc: '60줄 도구 루프에서 완성형 코딩 에이전트까지: 스트리밍 API, 큐 제어, JSONL 트리, 압축, pi-schema, MCP, Codemode, Gondolin.',
-    book1Status: 'Zero-to-Hero 입문 + 핵심 가이드 · 11개 인터랙티브 랩',
+    book1Status: 'Zero-to-Hero 입문 + 전 8장 가이드 · 11개 인터랙티브 랩',
     book2Title: 'Pi Durable',
     book2Subtitle: 'CRASH-SAFE ENGINE · v1.11.0',
     book2Desc: '임의의 SIGKILL에서도 무손실 복구: 원자 커밋, 6상태 sleeping/시그널, 부수효과 샌드위치, 그룹 커밋, Chord 통합, pi-env.',
-    book2Status: 'Zero-to-Hero 입문 + 핵심 가이드 · 12개 인터랙티브 랩',
+    book2Status: 'Zero-to-Hero 입문 + 전 11장 가이드 · 12개 인터랙티브 랩',
     book3Title: 'Pi Roam',
     book3Subtitle: 'AGENTIC OS · v1.11.0',
     book3Desc: '1인 1 Pi: Chord 4단계 핫 리로드, 55 MiB 격리 Worker, 제로 쿠키 인증, Things/World 권한 엔진, 샌드박스 위젯, 영구 PTY.',
-    book3Status: 'Zero-to-Hero 입문 + 핵심 가이드 · 4개 인터랙티브 랩',
+    book3Status: 'Zero-to-Hero 입문 + 전 6장 가이드 · 4개 인터랙티브 랩',
     coverFooterLeft: '시스템 · 인터페이스 · 구현',
-    coverFooterRight: '한국어 가이드판',
+    coverFooterRight: '한국어 완역판',
     changelogLink: '변경 이력',
     contributingLink: '번역 및 기여 가이드',
   },
+}
+
+export function useLocalizedCopy<T>(dict: Record<SiteLocale, T>): ComputedRef<T> {
+  const { lang } = useData()
+  return computed(() => dict[normalizeLocale(lang.value)])
 }
 
 export function useI18n() {
@@ -376,10 +522,7 @@ export function useI18n() {
   const prefix = computed(() => localePrefix(locale.value))
 
   function localizePath(path: string): string {
-    const clean = path.startsWith('/') ? path : `/${path}`
-    const stripped = clean.replace(/^\/(?:zh-CN|ja|ko)(?=\/|$)/, '') || '/'
-    if (locale.value === 'en') return stripped
-    return stripped === '/' ? `/${locale.value}/` : `/${locale.value}${stripped}`
+    return mapRouteToLocale(path, locale.value)
   }
 
   return { locale, t, prefix, localizePath }

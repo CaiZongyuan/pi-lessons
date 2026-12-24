@@ -58,81 +58,7 @@ toolCall:   { id: "call_01", name: "read", arguments: { path: "src/utils.ts" } }
 
 そこで `read` / `edit` / `bash` の 3 ツールと、ツール呼び出しが無くなるまで回り続ける `while (true)` ループを足します。これがエージェントの本質をむき出しにした **60 行の `Mini-Pi`** です。
 
-```ts
-import { readFile, writeFile } from "node:fs/promises";
-import { execSync } from "node:child_process";
-import { getModel, stream, type Message } from "@earendil-works/pi-ai";
-
-const tools = [
-  {
-    name: "read",
-    description: "Read a UTF-8 file",
-    parameters: { type: "object", properties: { path: { type: "string" } }, required: ["path"] },
-    run: async ({ path }: { path: string }) => readFile(path, "utf8"),
-  },
-  {
-    name: "edit",
-    description: "Write UTF-8 content to a file",
-    parameters: {
-      type: "object",
-      properties: { path: { type: "string" }, content: { type: "string" } },
-      required: ["path", "content"],
-    },
-    run: async ({ path, content }: { path: string; content: string }) => {
-      await writeFile(path, content, "utf8");
-      return `wrote ${path}`;
-    },
-  },
-  {
-    name: "bash",
-    description: "Run a shell command",
-    parameters: { type: "object", properties: { cmd: { type: "string" } }, required: ["cmd"] },
-    run: async ({ cmd }: { cmd: string }) => execSync(cmd, { encoding: "utf8" }),
-  },
-] as const;
-
-export async function miniPi(userPrompt: string) {
-  const model = getModel("anthropic", "claude-sonnet-4-6");
-  const messages: Message[] = [{ role: "user", content: userPrompt, timestamp: Date.now() }];
-
-  while (true) {
-    const s = stream(model, {
-      systemPrompt: "Read files before editing. Verify with tests.",
-      messages,
-      tools: tools.map(({ name, description, parameters }) => ({ name, description, parameters })),
-    });
-    const assistant = await s.result();
-    messages.push(assistant);
-
-    const calls = assistant.content.filter((b) => b.type === "toolCall");
-    if (calls.length === 0) return assistant;
-
-    for (const call of calls) {
-      const tool = tools.find((t) => t.name === call.name);
-      try {
-        const text = tool ? await tool.run(call.arguments as any) : `Unknown tool: ${call.name}`;
-        messages.push({
-          role: "toolResult",
-          toolCallId: call.id,
-          toolName: call.name,
-          content: [{ type: "text", text }],
-          isError: !tool,
-          timestamp: Date.now(),
-        });
-      } catch (err) {
-        messages.push({
-          role: "toolResult",
-          toolCallId: call.id,
-          toolName: call.name,
-          content: [{ type: "text", text: String(err) }],
-          isError: true,
-          timestamp: Date.now(),
-        });
-      }
-    }
-  }
-}
-```
+<<< @/snippets/pi-agent/mini-pi.ts
 
 ### 具体トレース：1 プロンプトが 3 ターンで完結するまで
 
@@ -231,8 +157,8 @@ JSONL に残っているのは `assistant(toolCall: deploy)` の 1 行だけ。�
 
 この壁を打ち破るのが第 2 巻 **Pi Durable** です。
 
-- 次のステップ → [Pi Durable · Lesson 0: SIGKILL で壊れない Mini-Durable をゼロから組む](/ja/pi-durable/zero-to-hero)
+- 第 1 章へ進む → [Ch 01: 12 パッケージ・モノレポとプロンプトのライフサイクル](/ja/pi-agent/ch01/monorepo)
+- 第 2 巻へ進む → [Pi Durable · Lesson 0: SIGKILL で壊れない Mini-Durable をゼロから組む](/ja/pi-durable/zero-to-hero)
 - 本巻のロードマップへ戻る → [Pi Agent トップ](/ja/pi-agent/)
-- 全 8 章の詳細リファレンス（簡体字中国語完全版）→ [`/zh-CN/pi-agent/`](/zh-CN/pi-agent/)
 
 > **Sources:** `packages/ai/src/api/stream.ts`, `packages/ai/src/api/transform-messages.ts`, `packages/agent/src/agent-loop.ts`, `packages/coding-agent/src/core/agent-session.ts`, `packages/coding-agent/docs/containerization.md`, `packages/schema/src/compiler.ts`, `packages/codemode/src/discovery.ts`, `packages/mcp/src/`, `packages/tui/src/`

@@ -4,6 +4,7 @@ import { useData } from 'vitepress'
 import DefaultTheme from 'vitepress/theme'
 import { MotionConfig } from 'motion-v'
 import { mountWebMcpBridge } from './lib/webmcp'
+import { useI18n } from './lib/i18n'
 import { PiOverflowCostLabAsync } from './labs/registry'
 import LibraryCommandPalette from './components/LibraryCommandPalette.vue'
 import AgentSnapshotDrawer from './components/AgentSnapshotDrawer.vue'
@@ -12,6 +13,7 @@ import GlossaryHoverBar from './components/GlossaryHoverBar.vue'
 
 const { Layout } = DefaultTheme
 const { page } = useData()
+const { t } = useI18n()
 
 const isAuthCostPage = computed(() =>
   /(?:^|\/)pi-agent\/ch02\/auth-cost-retries\.md$/.test(page.value.relativePath),
@@ -37,7 +39,7 @@ if (typeof window !== 'undefined') {
         <section
           v-if="isAuthCostPage"
           class="pi-supplement-section"
-          aria-label="Interactive Lab: Failure Triage & Tiered Pricing Cliff"
+          :aria-label="t.supplementOverflowAria"
         >
           <component :is="PiOverflowCostLabAsync" />
         </section>

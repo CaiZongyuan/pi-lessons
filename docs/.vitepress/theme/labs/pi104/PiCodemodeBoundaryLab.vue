@@ -9,9 +9,12 @@ import {
   SegmentedControlItem,
 } from '@ui-sdk/vue/segmented-control'
 import { Switch, SwitchThumb } from '@ui-sdk/vue/switch'
+import { useLocalizedCopy } from '../../lib/i18n'
+import { PI_CODEMODE_BOUNDARY_COPY } from './PiCodemodeBoundaryLab.i18n'
 
 type ExecMode = 'direct' | 'codemode'
 
+const copy = useLocalizedCopy(PI_CODEMODE_BOUNDARY_COPY)
 const execMode = ref<ExecMode>('codemode')
 const gateBlockSecond = ref(false)
 const crashAfterWrite = ref(false)
@@ -22,6 +25,7 @@ function setExecMode(v: string | null) {
 }
 
 const sim = computed(() => {
+  const c = copy.value
   const isCodemode = execMode.value === 'codemode'
   const blocked = gateBlockSecond.value
   const crashed = isCodemode && crashAfterWrite.value
@@ -31,7 +35,7 @@ const sim = computed(() => {
 
   const vmReturnValue = mcpOutputSchema.value
     ? '{\n  isError: false,\n  structuredContent: { total: 50, items: [ /* 50 issues */ ] }\n}'
-    : '"#101 [P0] OAuth refresh race\\n#102 [P2] docs typo\\n…(共 50 条纯文本)"'
+    : c.vmReturnPlainText
 
   const storeCommitted = isCodemode && !crashed && !blocked
   const write1Persisted = true
@@ -53,19 +57,19 @@ const sim = computed(() => {
         tool: mcpOutputSchema.value ? 'mcp_github_list_issues' : 'list_issues',
         status: 'validate → tool_call → execute → tool_result',
         tone: 'green',
-        sideEffect: '只读拉取 50 条 Issue（约 18,400 tokens 留在 VM）',
+        sideEffect: c.hostCallReadSideEffect,
       },
       {
         id: 'call_7/2',
         parent: 'call_7',
         tool: 'write({ path: "triage.md" })',
-        status: blocked ? 'tool_call 权限门控阻断 (block: true)' : 'validate → tool_call → execute → tool_result',
+        status: blocked ? c.hostCallBlockedStatus : 'validate → tool_call → execute → tool_result',
         tone: blocked ? 'rose' : crashed ? 'amber' : 'teal',
         sideEffect: blocked
-          ? '被权限门控拒绝，跳过 execute()，VM 内 reject(Error)'
+          ? c.hostCallWriteBlockedSideEffect
           : crashed
-            ? '已写入磁盘 triage.md —— 脚本随后崩溃，此写入绝不会回滚！'
-            : '已写入磁盘 triage.md（3 条 P0 摘要）',
+            ? c.hostCallWriteCrashedSideEffect
+            : c.hostCallWriteOkSideEffect,
       },
     ]
   } else {
@@ -74,17 +78,17 @@ const sim = computed(() => {
         id: 'call_1 … call_50',
         parent: null,
         tool: mcpOutputSchema.value ? 'mcp_github_list_issues ×50' : 'list_issues ×50',
-        status: '50 轮直接模型工具调用',
+        status: c.directReadStatus,
         tone: 'amber',
-        sideEffect: '全部 50 条原始 Issue 载荷直接写入对话记录',
+        sideEffect: c.directReadSideEffect,
       },
       {
         id: 'call_51',
         parent: null,
         tool: 'write({ path: "triage.md" })',
-        status: blocked ? 'tool_call 权限门控阻断 (block: true)' : '执行写入',
+        status: blocked ? c.hostCallBlockedStatus : c.directWriteStatus,
         tone: blocked ? 'rose' : 'teal',
-        sideEffect: blocked ? '权限门控阻断写入' : '已写入磁盘 triage.md',
+        sideEffect: blocked ? c.directWriteBlockedSideEffect : c.directWriteOkSideEffect,
       },
     ]
   }
@@ -93,11 +97,11 @@ const sim = computed(() => {
   if (!isCodemode) {
     llmTranscript = [
       'assistant: toolCall(call_1..call_50, list_issues)',
-      'toolResult ×50: 50 条完整 Issue 正文、评论、标签（~18,400 tokens）',
+      c.transcriptDirectResult50,
       blocked
         ? 'toolResult(call_51): isError=true "write was not approved"'
         : 'toolResult(call_51): "Wrote triage.md (184 bytes)"',
-      '— 总计进入上下文：~19,600 tokens',
+      c.transcriptDirectTotal,
     ].join('\n')
   } else if (blocked) {
     llmTranscript = [
@@ -106,7 +110,7 @@ const sim = computed(() => {
       'Output:',
       'Fetched 50 issues, matched 3 P0 items.',
       'Script error: Error: write was not approved',
-      '— 50 条原始 Issue 从未进入上下文（仅 ~420 tokens）',
+      c.transcriptCodemodeBlockedNote,
     ].join('\n')
   } else if (crashed) {
     llmTranscript = [
@@ -115,7 +119,7 @@ const sim = computed(() => {
       'Output:',
       'Wrote triage.md (call_7/2 succeeded).',
       'Script error: TypeError: Cannot read properties of undefined',
-      '— codemode-store 未追加条目；但 triage.md 已留在磁盘！',
+      c.transcriptCodemodeCrashedNote,
     ].join('\n')
   } else {
     llmTranscript = [
@@ -123,7 +127,7 @@ const sim = computed(() => {
       'Wall time 0.14 seconds',
       'Output:',
       'P0 issues (3/50): #101, #118, #142 → saved to triage.md',
-      '— 50 条原始 Issue 止于 QuickJS VM（仅 ~420 tokens 进入模型）',
+      c.transcriptCodemodeOkNote,
     ].join('\n')
   }
 
@@ -131,19 +135,16 @@ const sim = computed(() => {
   let invariantText = ''
   if (!isCodemode) {
     invariantTone = 'amber'
-    invariantText =
-      '直接多轮调用会把 50 条 Issue 的每一个字节都送进 LLM 上下文（约 19,600 tokens）。经验法则：仅当模型需要读取结果的每一个字节时才直接调用；计数、筛选、聚合应使用 Codemode。'
+    invariantText = c.invariantDirect
   } else if (crashed) {
     invariantTone = 'rose'
-    invariantText =
-      '双边界非对称语义：脚本在 call_7/2 写盘后抛异常，executeCodemode 不会追加 codemode-store 条目（仅 done.ok === true 时写入），但宿主机已执行的嵌套工具副作用（triage.md）不会撤销或回滚！'
+    invariantText = c.invariantCrashed
   } else if (blocked) {
     invariantTone = 'rose'
-    invariantText =
-      '嵌套调用仍是完整的一等工具调用（图 6.4 步骤 3）：call_7/2 携带 parentToolCallId: "call_7"，照常经过 validate、tool_call 权限门控与 tool_result 钩子，被阻断后在 QuickJS 内以 Error reject。'
+    invariantText = c.invariantBlocked
   } else {
     invariantTone = 'teal'
-    invariantText = `双边界隔离生效：QuickJS WASI 沙箱（256 MiB 堆、无网络/计时器、冻结内置对象）吞下 50 条原始 Issue，仅将步骤 5 的 3 行摘要送回模型，节省 ${savedPct}% 上下文 Token。`
+    invariantText = c.invariantCodemodeOk(savedPct)
   }
 
   return {
@@ -167,15 +168,15 @@ const sim = computed(() => {
   <div class="pi-lab">
     <div class="pi-lab-controls cb-controls">
       <div class="cb-row">
-        <span class="pi-lab-label">执行模式</span>
+        <span class="pi-lab-label">{{ copy.execModeLabel }}</span>
         <SegmentedControl
           :value="execMode"
-          aria-label="工具调用执行方式"
+          :aria-label="copy.execModeAria"
           @value-change="setExecMode"
         >
           <SegmentedControlIndicator />
-          <SegmentedControlItem value="direct">直接多轮调用 (50 条 Issue)</SegmentedControlItem>
-          <SegmentedControlItem value="codemode">Codemode 脚本 (VM 内过滤)</SegmentedControlItem>
+          <SegmentedControlItem value="direct">{{ copy.modeDirect }}</SegmentedControlItem>
+          <SegmentedControlItem value="codemode">{{ copy.modeCodemode }}</SegmentedControlItem>
         </SegmentedControl>
       </div>
 
@@ -183,35 +184,35 @@ const sim = computed(() => {
         <label class="pi-field-inline">
           <Switch
             :checked="gateBlockSecond"
-            aria-label="注入权限门控拦截第 2 次嵌套调用"
+            :aria-label="copy.gateBlockAria"
             @checked-change="(v: boolean) => (gateBlockSecond = v)"
           >
             <SwitchThumb />
           </Switch>
-          <span>权限门控拦截第 2 次嵌套调用</span>
+          <span>{{ copy.gateBlockLabel }}</span>
         </label>
 
         <label class="pi-field-inline">
           <Switch
             :checked="crashAfterWrite"
             :disabled="!sim.isCodemode"
-            aria-label="注入第 1 次写文件后脚本抛异常"
+            :aria-label="copy.crashAfterWriteAria"
             @checked-change="(v: boolean) => (crashAfterWrite = v)"
           >
             <SwitchThumb />
           </Switch>
-          <span>第 1 次写文件后脚本抛异常</span>
+          <span>{{ copy.crashAfterWriteLabel }}</span>
         </label>
 
         <label class="pi-field-inline">
           <Switch
             :checked="mcpOutputSchema"
-            aria-label="启用 MCP 工具 outputSchema 结构化返回"
+            :aria-label="copy.mcpOutputSchemaAria"
             @checked-change="(v: boolean) => (mcpOutputSchema = v)"
           >
             <SwitchThumb />
           </Switch>
-          <span>MCP 工具带 outputSchema</span>
+          <span>{{ copy.mcpOutputSchemaLabel }}</span>
         </label>
       </div>
     </div>
@@ -224,10 +225,10 @@ const sim = computed(() => {
         :data-state="sim.isCodemode ? undefined : 'critical'"
       >
         <div class="cb-meter-head">
-          <MeterLabel class="pi-lab-label">进入 LLM 上下文的 Token 消耗</MeterLabel>
+          <MeterLabel class="pi-lab-label">{{ copy.meterLabel }}</MeterLabel>
           <MeterValue class="cb-meter-val">
-            {{ sim.contextTokens.toLocaleString() }} / 20,000 tokens
-            {{ sim.isCodemode ? `（较直接调用节省 ${sim.savedPct}%）` : '（50 条原始载荷全部入上下文）' }}
+            {{ sim.contextTokens.toLocaleString('en-US') }} / 20,000 tokens
+            {{ sim.isCodemode ? copy.meterSavedSuffix(sim.savedPct) : copy.meterDirectSuffix }}
           </MeterValue>
         </div>
         <MeterTrack>
@@ -236,20 +237,16 @@ const sim = computed(() => {
       </Meter>
     </div>
 
-    <Resizable :default-layout="[33, 34, 33]" aria-label="Codemode 三边界对照视图">
+    <Resizable :default-layout="[33, 34, 33]" :aria-label="copy.resizableAria">
       <ResizablePanel :min-size="22" class="cb-pane">
-        <h4 class="cb-pane-title">① QuickJS WASI VM 内存</h4>
+        <h4 class="cb-pane-title">{{ copy.paneVmTitle }}</h4>
         <template v-if="sim.isCodemode">
           <div class="cb-chips">
             <span class="pi-chip gray">worker_threads · quickjs-wasi</span>
-            <span class="pi-chip blue">无 fetch / setTimeout / fs</span>
+            <span class="pi-chip blue">{{ copy.vmNoApisChip }}</span>
           </div>
           <p class="cb-sub">
-            {{
-              mcpOutputSchema
-                ? 'toScriptValue：声明 outputSchema → resolve 为 structuredContent（含 isError）'
-                : 'toScriptValue：无 outputSchema → resolve 为纯文本 string'
-            }}
+            {{ mcpOutputSchema ? copy.toScriptValueStructured : copy.toScriptValuePlain }}
           </p>
           <pre class="pi-code-mini">{{ sim.vmReturnValue }}</pre>
           <div class="cb-store-box" :class="sim.storeCommitted ? 'is-ok' : 'is-drop'">
@@ -258,23 +255,21 @@ const sim = computed(() => {
               {{
                 sim.storeCommitted
                   ? 'done.ok=true → appendEntry("codemode-store")'
-                  : '脚本失败 → 不报告写入，store 变更已丢弃'
+                  : copy.storeDropped
               }}
             </span>
           </div>
         </template>
         <template v-else>
-          <span class="pi-chip gray">未使用 QuickJS 沙箱</span>
-          <p class="cb-sub">
-            直接模式下不存在 VM 私有堆内存：每条工具结果都必须经由模型上下文传递，才能在下一轮被模型筛选。
-          </p>
+          <span class="pi-chip gray">{{ copy.vmUnusedChip }}</span>
+          <p class="cb-sub">{{ copy.vmUnusedDesc }}</p>
         </template>
       </ResizablePanel>
 
-      <ResizableHandle aria-label="调整 QuickJS 沙箱与宿主机流水线面板比例" />
+      <ResizableHandle :aria-label="copy.handleVmHostAria" />
 
       <ResizablePanel :min-size="22" class="cb-pane">
-        <h4 class="cb-pane-title">② 宿主机钩子与持久副作用</h4>
+        <h4 class="cb-pane-title">{{ copy.paneHostTitle }}</h4>
         <div class="cb-call-list">
           <div v-for="c in sim.hostCalls" :key="c.id" class="cb-call-item">
             <div class="cb-call-head">
@@ -287,20 +282,20 @@ const sim = computed(() => {
           </div>
         </div>
         <div v-if="sim.crashed && !sim.blocked" class="cb-crash-alert">
-          磁盘文件 triage.md：已持久化（不回滚）
+          {{ copy.crashAlertDiskPersisted }}
         </div>
       </ResizablePanel>
 
-      <ResizableHandle aria-label="调整宿主机流水线与模型上下文面板比例" />
+      <ResizableHandle :aria-label="copy.handleHostLlmAria" />
 
       <ResizablePanel :min-size="22" class="cb-pane">
-        <h4 class="cb-pane-title">③ LLM 对话上下文载荷</h4>
+        <h4 class="cb-pane-title">{{ copy.paneLlmTitle }}</h4>
         <div class="cb-chips">
           <span class="pi-chip" :class="sim.isCodemode ? 'teal' : 'rose'">
-            ~{{ sim.contextTokens.toLocaleString() }} tokens
+            ~{{ sim.contextTokens.toLocaleString('en-US') }} tokens
           </span>
           <span class="pi-chip gray">
-            {{ sim.isCodemode ? '仅步骤 5 输出入上下文' : '50 条全量入上下文' }}
+            {{ sim.isCodemode ? copy.llmOnlyStep5Chip : copy.llmAll50Chip }}
           </span>
         </div>
         <pre class="pi-code-mini cb-mt">{{ sim.llmTranscript }}</pre>

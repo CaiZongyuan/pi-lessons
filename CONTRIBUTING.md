@@ -23,11 +23,12 @@ This project follows two core principles:
 
 Pi Technical Library uses VitePress native `locales` plus a lightweight reactive UI dictionary.
 
-### Step 1: Add UI Strings
+### Step 1: Add UI & Lab Strings
 Edit `docs/.vitepress/theme/lib/i18n.ts`:
 1. Add your locale code to `SiteLocale` (e.g., `'fr'`).
 2. Add a branch in `normalizeLocale(lang)` and an entry in `MESSAGES['fr']`.
-3. Add localized strings in `docs/.vitepress/theme/lib/glossary.ts` and `docs/.vitepress/theme/labs/ZeroToHeroEvolutionLab.vue` if desired.
+3. Add localized strings in `docs/.vitepress/theme/lib/glossary.ts`, `docs/.vitepress/theme/labs/registry.ts`, `docs/.vitepress/theme/components/figures.ts`, `docs/.vitepress/theme/components/ManualFigure.vue`, and each lab's sibling `*.i18n.ts` dictionary (plus `ZeroToHeroEvolutionLab.vue`).
+4. Update `docs/.vitepress/theme/lib/locale-routes.ts` and `docs/.vitepress/manual-markdown.ts` so cross-locale switching and semantic containers (`::: takeaway`, `::: footgun`, `::: rule`, `::: doc-gap`, `::: sources`) recognize the new locale.
 
 ### Step 2: Register the Locale in VitePress
 Edit `docs/.vitepress/config.mts`:
@@ -57,7 +58,8 @@ Create `README.<locale>.md` in the repository root and add a link to the languag
 ### Translation Style Guidelines
 - **Keep code identifiers, CLI flags, file paths, and protocol names in English** (e.g., `runLoop`, `tx.check`, `SIGKILL`, `pi-env hold`, `Rule (c)`).
 - **Preserve the Zero-to-Hero cadence**: Show *why* the simpler design breaks before introducing Pi's abstraction.
-- **Never translate away source citations**: Keep real repository paths (e.g., `packages/durable/src/harness/tool.ts`) intact.
+- **Prefer shared code snippets**: Place cross-language TypeScript/config code examples in `docs/snippets/` and import them via VitePress `<<< @/snippets/...` so code stays in a single source of truth across locales.
+- **Prefer language-agnostic semantic containers**: Use `::: takeaway`, `::: footgun`, `::: rule`, `::: doc-gap`, `::: why`, or `::: sources` instead of relying on language-specific prose prefixes.
 
 ---
 

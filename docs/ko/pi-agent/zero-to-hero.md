@@ -58,81 +58,7 @@ toolCall:   { id: "call_01", name: "read", arguments: { path: "src/utils.ts" } }
 
 이제 `read`, `edit`, `bash` 세 도구와 모델이 더 이상 도구를 부르지 않을 때까지 반복하는 `while (true)` 루프를 붙입니다. 에이전트의 본질을 그대로 드러내는 **60줄 `Mini-Pi`**입니다.
 
-```ts
-import { readFile, writeFile } from "node:fs/promises";
-import { execSync } from "node:child_process";
-import { getModel, stream, type Message } from "@earendil-works/pi-ai";
-
-const tools = [
-  {
-    name: "read",
-    description: "Read a UTF-8 file",
-    parameters: { type: "object", properties: { path: { type: "string" } }, required: ["path"] },
-    run: async ({ path }: { path: string }) => readFile(path, "utf8"),
-  },
-  {
-    name: "edit",
-    description: "Write UTF-8 content to a file",
-    parameters: {
-      type: "object",
-      properties: { path: { type: "string" }, content: { type: "string" } },
-      required: ["path", "content"],
-    },
-    run: async ({ path, content }: { path: string; content: string }) => {
-      await writeFile(path, content, "utf8");
-      return `wrote ${path}`;
-    },
-  },
-  {
-    name: "bash",
-    description: "Run a shell command",
-    parameters: { type: "object", properties: { cmd: { type: "string" } }, required: ["cmd"] },
-    run: async ({ cmd }: { cmd: string }) => execSync(cmd, { encoding: "utf8" }),
-  },
-] as const;
-
-export async function miniPi(userPrompt: string) {
-  const model = getModel("anthropic", "claude-sonnet-4-6");
-  const messages: Message[] = [{ role: "user", content: userPrompt, timestamp: Date.now() }];
-
-  while (true) {
-    const s = stream(model, {
-      systemPrompt: "Read files before editing. Verify with tests.",
-      messages,
-      tools: tools.map(({ name, description, parameters }) => ({ name, description, parameters })),
-    });
-    const assistant = await s.result();
-    messages.push(assistant);
-
-    const calls = assistant.content.filter((b) => b.type === "toolCall");
-    if (calls.length === 0) return assistant;
-
-    for (const call of calls) {
-      const tool = tools.find((t) => t.name === call.name);
-      try {
-        const text = tool ? await tool.run(call.arguments as any) : `Unknown tool: ${call.name}`;
-        messages.push({
-          role: "toolResult",
-          toolCallId: call.id,
-          toolName: call.name,
-          content: [{ type: "text", text }],
-          isError: !tool,
-          timestamp: Date.now(),
-        });
-      } catch (err) {
-        messages.push({
-          role: "toolResult",
-          toolCallId: call.id,
-          toolName: call.name,
-          content: [{ type: "text", text: String(err) }],
-          isError: true,
-          timestamp: Date.now(),
-        });
-      }
-    }
-  }
-}
-```
+<<< @/snippets/pi-agent/mini-pi.ts
 
 ### 구체적 단일 프롬프트 트레이스 (3턴 완결)
 
@@ -231,8 +157,8 @@ JSONL 파일에는 `assistant(toolCall: deploy)` 한 줄만 남아 있습니다.
 
 이 한계를 정면으로 해결하는 것이 두 번째 책 **Pi Durable**입니다.
 
-- 다음 단계 → [Pi Durable · Lesson 0: SIGKILL에도 무너지지 않는 Mini-Durable 바닥부터 만들기](/ko/pi-durable/zero-to-hero)
+- 1장으로 이어가기 → [Ch 01: 12개 패키지 모노레포와 프롬프트 수명 주기](/ko/pi-agent/ch01/monorepo)
+- 2권으로 이어가기 → [Pi Durable · Lesson 0: SIGKILL에도 무너지지 않는 Mini-Durable 바닥부터 만들기](/ko/pi-durable/zero-to-hero)
 - 이 책의 로드맵으로 → [Pi Agent 홈](/ko/pi-agent/)
-- 전 8장 상세 레퍼런스 (중국어 간체 완역판) → [`/zh-CN/pi-agent/`](/zh-CN/pi-agent/)
 
 > **Sources:** `packages/ai/src/api/stream.ts`, `packages/ai/src/api/transform-messages.ts`, `packages/agent/src/agent-loop.ts`, `packages/coding-agent/src/core/agent-session.ts`, `packages/coding-agent/docs/containerization.md`, `packages/schema/src/compiler.ts`, `packages/codemode/src/discovery.ts`, `packages/mcp/src/`, `packages/tui/src/`

@@ -17,11 +17,20 @@ import {
   SelectValue,
 } from '@ui-sdk/vue/select'
 import { Toolbar, ToolbarButton, ToolbarSeparator } from '@ui-sdk/vue/toolbar'
+import { useLocalizedCopy } from '../../lib/i18n'
+import {
+  PI_LOOP_SIM_COPY,
+  type DeliveryMode,
+  type FinishAction,
+  type StopReason,
+} from './PiLoopSim.i18n'
 
-type StopReason = 'toolUse' | 'stop' | 'length' | 'error' | 'aborted'
-type DeliveryMode = 'one-at-a-time' | 'all'
-type FinishAction = 'default' | 'continue' | 'end'
 type BranchKind = 'none' | 'inner' | 'outer' | 'exit-error' | 'exit-finish' | 'exit-idle'
+
+interface SeedItem {
+  readonly id: string
+  readonly poolIndex: number
+}
 
 interface QueueItem {
   readonly id: string
@@ -49,37 +58,15 @@ interface TraceFrame {
   readonly detail: string
 }
 
-const STOP_REASON_ITEMS: ReadonlyArray<{ value: StopReason; label: string }> = [
-  { value: 'toolUse', label: 'toolUse（正常工具调用）' },
-  { value: 'stop', label: 'stop（纯文本回答）' },
-  { value: 'length', label: 'length（截断含工具调用）' },
-  { value: 'error', label: 'error（厂商失败）' },
-  { value: 'aborted', label: 'aborted（用户中止）' },
-]
-
-const LOOP_NODES = [
-  { id: 'entry', line: ':102', title: 'runAgentLoop', sub: 'agent_start · turn_start · prompt' },
-  { id: 'poll-start', line: ':176', title: 'poll steering', sub: '首轮前检查 Steering 队列' },
-  { id: 'prepare-next', line: ':186', title: 'prepareNextTurn', sub: '首轮跳过；续轮重轮询 :204 · turn_start' },
-  { id: 'inject', line: ':211', title: 'inject pending', sub: 'declareToolChanges · 注入待处理消息' },
-  { id: 'prepare-req', line: ':219', title: 'prepareRequest', sub: '可替换上下文、模型与思考级别' },
-  { id: 'stream', line: ':242', title: 'streamAssistantResponse', sub: 'transformContext → convertToLlm → streamFn' },
-  { id: 'tools', line: ':263', title: 'tool calls', sub: 'toolUse 执行；length 全部判错 :493' },
-  { id: 'finish', line: ':286', title: 'finishTurn → turn_end', sub: '返回 continue / end / 无决定' },
-  { id: 'poll-inner', line: ':295', title: 'poll steering（内层）', sub: '每轮 turn_end 后检查内层回路' },
-  { id: 'poll-outer', line: ':302', title: 'poll follow-ups（外层）', sub: '仅在内层即将退出时轮询' },
-] as const
-
-const STEERING_POOL = ['先只查 src/ 目录', '改用只读命令验证', '忽略测试夹具文件']
-const FOLLOWUP_POOL = ['最后补充单元测试', '输出一份改动摘要', '检查类型导出边界']
+const copy = useLocalizedCopy(PI_LOOP_SIM_COPY)
 
 const springTransition = { type: 'spring' as const, stiffness: 420, damping: 34 }
 
 const stopReason = ref<StopReason>('toolUse')
 const deliveryMode = ref<DeliveryMode>('one-at-a-time')
 const finishAction = ref<FinishAction>('default')
-const steeringSeed = ref<QueueItem[]>([{ id: 'st-1', text: STEERING_POOL[0] }])
-const followUpSeed = ref<QueueItem[]>([{ id: 'fu-1', text: FOLLOWUP_POOL[0] }])
+const steeringSeed = ref<SeedItem[]>([{ id: 'st-1', poolIndex: 0 }])
+const followUpSeed = ref<SeedItem[]>([{ id: 'fu-1', poolIndex: 0 }])
 const stepIndex = ref(0)
 
 function isStopReason(v: string | null): v is StopReason {
@@ -118,19 +105,13 @@ function onFinishActionChange(v: string | null) {
 function enqueueSteering() {
   if (steeringSeed.value.length >= 3) return
   const idx = steeringSeed.value.length
-  steeringSeed.value = [
-    ...steeringSeed.value,
-    { id: `st-${idx + 1}`, text: STEERING_POOL[idx] ?? `Steering #${idx + 1}` },
-  ]
+  steeringSeed.value = [...steeringSeed.value, { id: `st-${idx + 1}`, poolIndex: idx }]
 }
 
 function enqueueFollowUp() {
   if (followUpSeed.value.length >= 3) return
   const idx = followUpSeed.value.length
-  followUpSeed.value = [
-    ...followUpSeed.value,
-    { id: `fu-${idx + 1}`, text: FOLLOWUP_POOL[idx] ?? `Follow-up #${idx + 1}` },
-  ]
+  followUpSeed.value = [...followUpSeed.value, { id: `fu-${idx + 1}`, poolIndex: idx }]
 }
 
 function clearQueues() {
@@ -144,8 +125,8 @@ function applyPreset(name: 'golden' | 'length' | 'error' | 'batch-all') {
     stopReason.value = 'toolUse'
     deliveryMode.value = 'one-at-a-time'
     finishAction.value = 'default'
-    steeringSeed.value = [{ id: 'st-1', text: STEERING_POOL[0] }]
-    followUpSeed.value = [{ id: 'fu-1', text: FOLLOWUP_POOL[0] }]
+    steeringSeed.value = [{ id: 'st-1', poolIndex: 0 }]
+    followUpSeed.value = [{ id: 'fu-1', poolIndex: 0 }]
   } else if (name === 'length') {
     stopReason.value = 'length'
     deliveryMode.value = 'one-at-a-time'
@@ -156,17 +137,17 @@ function applyPreset(name: 'golden' | 'length' | 'error' | 'batch-all') {
     stopReason.value = 'error'
     deliveryMode.value = 'one-at-a-time'
     finishAction.value = 'continue'
-    steeringSeed.value = [{ id: 'st-1', text: STEERING_POOL[0] }]
-    followUpSeed.value = [{ id: 'fu-1', text: FOLLOWUP_POOL[0] }]
+    steeringSeed.value = [{ id: 'st-1', poolIndex: 0 }]
+    followUpSeed.value = [{ id: 'fu-1', poolIndex: 0 }]
   } else {
     stopReason.value = 'stop'
     deliveryMode.value = 'all'
     finishAction.value = 'default'
     steeringSeed.value = [
-      { id: 'st-1', text: STEERING_POOL[0] },
-      { id: 'st-2', text: STEERING_POOL[1] },
+      { id: 'st-1', poolIndex: 0 },
+      { id: 'st-2', poolIndex: 1 },
     ]
-    followUpSeed.value = [{ id: 'fu-1', text: FOLLOWUP_POOL[0] }]
+    followUpSeed.value = [{ id: 'fu-1', poolIndex: 0 }]
   }
   stepIndex.value = 0
 }
@@ -178,11 +159,19 @@ function drainQueue(queue: QueueItem[], mode: DeliveryMode): { drained: QueueIte
 }
 
 const trace = computed<TraceFrame[]>(() => {
+  const c = copy.value
+  const t = c.trace
   const frames: TraceFrame[] = []
-  let steering = [...steeringSeed.value]
-  let followUp = [...followUpSeed.value]
+  let steering: QueueItem[] = steeringSeed.value.map((item) => ({
+    id: item.id,
+    text: c.steeringPool[item.poolIndex] ?? `Steering #${item.poolIndex + 1}`,
+  }))
+  let followUp: QueueItem[] = followUpSeed.value.map((item) => ({
+    id: item.id,
+    text: c.followUpPool[item.poolIndex] ?? `Follow-up #${item.poolIndex + 1}`,
+  }))
   let context: ContextEntry[] = [
-    { id: 'u-0', role: 'user', label: 'user: "排查 agent-loop.ts"', tone: 'blue' },
+    { id: 'u-0', role: 'user', label: t.initialUserLabel, tone: 'blue' },
   ]
   let events: string[] = ['agent_start', 'turn_start(T1)', 'message_end(user)']
   let pendingToInject: Array<{ item: QueueItem; kind: 'steering' | 'follow-up' }> = []
@@ -211,14 +200,7 @@ const trace = computed<TraceFrame[]>(() => {
     })
   }
 
-  pushFrame(
-    1,
-    'entry',
-    'none',
-    'runAgentLoop (:102) 先发出 agent_start 与首次 turn_start，因此首轮会跳过 prepareNextTurn。',
-    'teal',
-    '初始提示已写入上下文；队列中的 Steering 与 Follow-up 处于待命状态。',
-  )
+  pushFrame(1, 'entry', 'none', t.entryInvariant, 'teal', t.entryDetail)
 
   const preStartPolled = stopReason.value === 'stop' && steering.length > 0
   if (preStartPolled) {
@@ -229,19 +211,12 @@ const trace = computed<TraceFrame[]>(() => {
       1,
       'poll-start',
       'none',
-      `循环起点 (:176) 轮询 Steering，按 ${deliveryMode.value} 模式取出 ${res.drained.length} 条；首轮跳过 :186 直达注入阶段。`,
+      t.pollStartDrainedInvariant(deliveryMode.value, res.drained.length),
       'amber',
-      `已从 Steering 队列取出 ${res.drained.map((m) => `“${m.text}”`).join('、')}，将随首轮上下文一起注入。`,
+      t.pollStartDrainedDetail(res.drained.map((m) => m.text)),
     )
   } else {
-    pushFrame(
-      1,
-      'poll-start',
-      'none',
-      '循环起点 (:176) 轮询 Steering（此处模拟队列在首轮工具/生成期间才到达），首轮跳过 prepareNextTurn (:186)。',
-      'teal',
-      '真实运行中用户常在流式输出或工具执行期间按 Enter 投递 Steering，它要等本轮工具完成后才在 :295 取出。',
-    )
+    pushFrame(1, 'poll-start', 'none', t.pollStartIdleInvariant, 'teal', t.pollStartIdleDetail)
   }
 
   let turn = 1
@@ -255,9 +230,9 @@ const trace = computed<TraceFrame[]>(() => {
         turn,
         'prepare-next',
         'none',
-        `第 ${turn} 轮进入 prepareNextTurn (:186) 并发出 turn_start；因上次已取出待处理消息，:204 不会二次取出，防止 one-at-a-time 同轮双投。`,
+        t.prepareNextInvariant(turn),
         'teal',
-        '若前一次轮询为空且 prepareNextTurn 耗时数秒（例如压缩），:204 才会再次轮询 Steering。',
+        t.prepareNextDetail,
       )
     }
 
@@ -276,14 +251,7 @@ const trace = computed<TraceFrame[]>(() => {
       }
       const injectedKinds = pendingToInject[0].kind
       pendingToInject = []
-      pushFrame(
-        turn,
-        'inject',
-        'none',
-        `inject pending (:211) 通过 declareToolChanges 检查工具差异，并将已取出的 ${injectedKinds} 消息正式推入上下文。`,
-        'amber',
-        '消息已从队列移入 currentContext.messages，随后进入 prepareRequest (:219)。',
-      )
+      pushFrame(turn, 'inject', 'none', t.injectInvariant(injectedKinds), 'amber', t.injectDetail)
     }
 
     const activeStopReason: StopReason = turn === 1 ? stopReason.value : 'stop'
@@ -305,9 +273,9 @@ const trace = computed<TraceFrame[]>(() => {
         turn,
         'stream',
         'exit-error',
-        `玫瑰色出口 (:245)：stopReason="${activeStopReason}" 立即终止循环！finishTurn (:252) 虽仍运行但其决定被忽略，Steering 与 Follow-up 双队列全部跳过。`,
+        t.errorExitInvariant(activeStopReason),
         'rose',
-        `队列中剩余 Steering ${steering.length} 条、Follow-up ${followUp.length} 条均不会被消费，直接触发 agent_end。`,
+        t.errorExitDetail(steering.length, followUp.length),
       )
       break
     }
@@ -316,8 +284,8 @@ const trace = computed<TraceFrame[]>(() => {
       activeStopReason === 'toolUse'
         ? `assistant(toolUse: read)`
         : activeStopReason === 'length'
-          ? `assistant(length · 截断工具调用)`
-          : `assistant(stop · 回答完成)`
+          ? t.assistantLengthLabel
+          : t.assistantStopLabel
 
     context = [
       ...context,
@@ -329,9 +297,9 @@ const trace = computed<TraceFrame[]>(() => {
       turn,
       'stream',
       'none',
-      `第 ${turn} 轮 streamAssistantResponse (:242) 完成，返回 stopReason="${activeStopReason}"。`,
+      t.streamInvariant(turn, activeStopReason),
       'teal',
-      '模型边界依次执行 transformContext → convertToLlm → normalizeContext → streamFn。',
+      t.streamDetail,
     )
 
     let hasToolResults = false
@@ -346,9 +314,9 @@ const trace = computed<TraceFrame[]>(() => {
         turn,
         'tools',
         'none',
-        `tool calls (:263) 执行 read 并把 toolResult 推入上下文；Steering（当前 ${steering.length} 条）绝不打断正在运行的工具！`,
+        t.toolUseInvariant(steering.length),
         'teal',
-        '工具结果写回 currentContext.messages (:274)，保证内层循环在下一次判定时继续。',
+        t.toolUseDetail,
       )
     } else if (activeStopReason === 'length') {
       hasToolResults = true
@@ -357,19 +325,12 @@ const trace = computed<TraceFrame[]>(() => {
         {
           id: `tr-${turn}`,
           role: 'toolResult',
-          label: 'toolResult(isError:true · length 截断未执行)',
+          label: t.toolLengthResultLabel,
           tone: 'rose',
         },
       ]
       events = [...events, 'failToolCallsFromTruncatedMessage(:493)', 'message_end(toolResult:isError)']
-      pushFrame(
-        turn,
-        'tools',
-        'none',
-        '易踩的坑 (:493)：stopReason="length" 时循环不会执行任何截断的工具调用，而是全部判错并仍借内层循环再跑一轮！',
-        'amber',
-        '模型收到 isError:true 提示重新发出完整参数，不会用半截参数执行副作用。',
-      )
+      pushFrame(turn, 'tools', 'none', t.toolLengthInvariant, 'amber', t.toolLengthDetail)
     }
 
     if (activeFinish === 'end') {
@@ -378,9 +339,9 @@ const trace = computed<TraceFrame[]>(() => {
         turn,
         'finish',
         'exit-finish',
-        '出口 2 (:289)：finishTurn 返回 { action: "end" }，本轮 turn_end 后直接结束运行，不再轮询队列。',
+        t.finishEndInvariant,
         'amber',
-        `即使仍有 ${steering.length} 条 Steering 或 ${followUp.length} 条 Follow-up，都会留待下次运行。`,
+        t.finishEndDetail(steering.length, followUp.length),
       )
       break
     }
@@ -390,29 +351,29 @@ const trace = computed<TraceFrame[]>(() => {
       turn,
       'finish',
       'none',
-      `finishTurn (:286) 返回 ${activeFinish === 'continue' ? '{ action: "continue" }' : 'undefined（默认）'}，发出 turn_end(T${turn})。`,
+      t.finishNormalInvariant(turn, activeFinish === 'continue'),
       'teal',
-      '一个轮次定义完毕（一次助手响应 + 其工具调用与结果），进入内层队列轮询点 :295。',
+      t.finishNormalDetail,
     )
 
     const polledSteering = drainQueue(steering, deliveryMode.value)
     if (hasToolResults || polledSteering.drained.length > 0) {
       steering = polledSteering.rest
       pendingToInject = polledSteering.drained.map((item) => ({ item, kind: 'steering' }))
-      const reasonParts: string[] = []
-      if (hasToolResults) reasonParts.push('存在未终止的 toolResult')
-      if (polledSteering.drained.length > 0) {
-        reasonParts.push(`取出 ${polledSteering.drained.length} 条 Steering (${deliveryMode.value})`)
-      }
       pushFrame(
         turn,
         'poll-inner',
         'inner',
-        `内层循环返回 (:295 → :186)：${reasonParts.join(' 且 ')}。Follow-up（${followUp.length} 条）必须继续等待内层排空！`,
+        t.pollInnerInvariant(
+          hasToolResults,
+          polledSteering.drained.length,
+          deliveryMode.value,
+          followUp.length,
+        ),
         'amber',
         polledSteering.drained.length > 0
-          ? `已出队 Steering：${polledSteering.drained.map((s) => `“${s.text}”`).join('、')}；Follow-up 队列未被触碰。`
-          : '工具结果已写入上下文，内层循环直接回到 prepareNextTurn 开启下一轮。',
+          ? t.pollInnerDetailDrained(polledSteering.drained.map((s) => s.text))
+          : t.pollInnerDetailToolsOnly,
       )
       turn += 1
       continue
@@ -424,17 +385,13 @@ const trace = computed<TraceFrame[]>(() => {
       followUp = polledFollowUp.rest
       if (wantContinue) continueUsed = true
       pendingToInject = polledFollowUp.drained.map((item) => ({ item, kind: 'follow-up' }))
-      const outerReason =
-        polledFollowUp.drained.length > 0
-          ? `内层已排空，外层 (:302) 按 ${deliveryMode.value} 取出 ${polledFollowUp.drained.length} 条 Follow-up`
-          : '内层已排空，但 finishTurn 要求 { action: "continue" }'
       pushFrame(
         turn,
         'poll-outer',
         'outer',
-        `外层循环返回 (:302 → :186)：${outerReason}，驱动 runLoop 开启第 ${turn + 1} 轮。`,
+        t.pollOuterInvariant(polledFollowUp.drained.length, deliveryMode.value, turn + 1),
         'amber',
-        'runLoop 本身没有轮次上限；只要外层仍有 Follow-up 或显式 continue，就会继续运行。',
+        t.pollOuterDetail,
       )
       turn += 1
       continue
@@ -445,9 +402,9 @@ const trace = computed<TraceFrame[]>(() => {
       turn,
       'poll-outer',
       'exit-idle',
-      '出口 3 (:317)：无未终止工具结果、无 Steering、无 Follow-up、无显式 continue → 正常发出 agent_end 并返回 newMessages。',
+      t.exitIdleInvariant,
       'teal',
-      `整次运行共经历 ${turn} 个轮次，产生 ${context.length} 条上下文消息。`,
+      t.exitIdleDetail(turn, context.length),
     )
     break
   }
@@ -473,23 +430,23 @@ function jumpEnd() {
 
 <template>
   <div class="pi-lab">
-    <div class="pi-lab-presets" role="group" aria-label="runLoop 场景预设">
-      <span class="pi-lab-label">如果……会怎样？</span>
-      <Button @click="applyPreset('golden')">双队列标准路径</Button>
-      <Button @click="applyPreset('length')">输出截断 length 含工具</Button>
-      <Button @click="applyPreset('error')">厂商 error 跳过双队列</Button>
-      <Button @click="applyPreset('batch-all')">all 模式批量出队</Button>
+    <div class="pi-lab-presets" role="group" :aria-label="copy.presetsAria">
+      <span class="pi-lab-label">{{ copy.whatIfLabel }}</span>
+      <Button @click="applyPreset('golden')">{{ copy.presets.golden }}</Button>
+      <Button @click="applyPreset('length')">{{ copy.presets.length }}</Button>
+      <Button @click="applyPreset('error')">{{ copy.presets.error }}</Button>
+      <Button @click="applyPreset('batch-all')">{{ copy.presets.batchAll }}</Button>
     </div>
 
     <div class="pi-lab-controls">
-      <Select :value="stopReason" :items="[...STOP_REASON_ITEMS]" @value-change="onStopReasonChange">
-        <SelectLabel>首轮 stopReason</SelectLabel>
+      <Select :value="stopReason" :items="[...copy.stopReasonItems]" @value-change="onStopReasonChange">
+        <SelectLabel>{{ copy.stopReasonLabel }}</SelectLabel>
         <SelectTrigger>
           <SelectValue />
           <span aria-hidden="true">▾</span>
         </SelectTrigger>
         <SelectContent>
-          <SelectItem v-for="item in STOP_REASON_ITEMS" :key="item.value" :value="item.value">
+          <SelectItem v-for="item in copy.stopReasonItems" :key="item.value" :value="item.value">
             {{ item.label }}
             <SelectItemIndicator aria-hidden="true">✓</SelectItemIndicator>
           </SelectItem>
@@ -497,10 +454,10 @@ function jumpEnd() {
       </Select>
 
       <div class="control-group">
-        <span class="pi-lab-label">队列投递模式</span>
+        <span class="pi-lab-label">{{ copy.deliveryModeLabel }}</span>
         <SegmentedControl
           :value="deliveryMode"
-          aria-label="选择队列投递模式"
+          :aria-label="copy.deliveryModeAria"
           @value-change="onDeliveryModeChange"
         >
           <SegmentedControlIndicator />
@@ -510,10 +467,10 @@ function jumpEnd() {
       </div>
 
       <div class="control-group">
-        <span class="pi-lab-label">finishTurn 钩子</span>
+        <span class="pi-lab-label">{{ copy.finishActionLabel }}</span>
         <SegmentedControl
           :value="finishAction"
-          aria-label="选择 finishTurn 钩子返回值"
+          :aria-label="copy.finishActionAria"
           @value-change="onFinishActionChange"
         >
           <SegmentedControlIndicator />
@@ -525,30 +482,30 @@ function jumpEnd() {
     </div>
 
     <div class="pi-lab-controls loop-toolbar-row">
-      <Toolbar aria-label="runLoop 单步执行控制">
-        <ToolbarButton :disabled="safeStepIndex === 0" @click="stepBack">后退一步</ToolbarButton>
+      <Toolbar :aria-label="copy.toolbarAria">
+        <ToolbarButton :disabled="safeStepIndex === 0" @click="stepBack">{{ copy.stepBack }}</ToolbarButton>
         <ToolbarButton
           data-variant="solid"
           :disabled="safeStepIndex >= trace.length - 1"
           @click="stepForward"
         >
-          前进一步
+          {{ copy.stepForward }}
         </ToolbarButton>
-        <ToolbarButton :disabled="safeStepIndex >= trace.length - 1" @click="jumpEnd">跳至终点</ToolbarButton>
+        <ToolbarButton :disabled="safeStepIndex >= trace.length - 1" @click="jumpEnd">{{ copy.jumpEnd }}</ToolbarButton>
         <ToolbarSeparator />
-        <ToolbarButton @click="applyPreset('golden')">重置循环模拟</ToolbarButton>
+        <ToolbarButton @click="applyPreset('golden')">{{ copy.resetSim }}</ToolbarButton>
       </Toolbar>
 
       <div class="queue-inject-bar">
-        <Button :disabled="steeringSeed.length >= 3" @click="enqueueSteering">入队 Steering</Button>
-        <Button :disabled="followUpSeed.length >= 3" @click="enqueueFollowUp">入队 Follow-up</Button>
+        <Button :disabled="steeringSeed.length >= 3" @click="enqueueSteering">{{ copy.enqueueSteering }}</Button>
+        <Button :disabled="followUpSeed.length >= 3" @click="enqueueFollowUp">{{ copy.enqueueFollowUp }}</Button>
         <Button :disabled="steeringSeed.length === 0 && followUpSeed.length === 0" @click="clearQueues">
-          清空双队列
+          {{ copy.clearQueues }}
         </Button>
       </div>
 
       <span class="pi-chip blue">
-        步骤 {{ safeStepIndex + 1 }} / {{ trace.length }} · 第 {{ currentFrame.turn }} 轮
+        {{ copy.stepBadge(safeStepIndex + 1, trace.length, currentFrame.turn) }}
       </span>
     </div>
 
@@ -557,21 +514,21 @@ function jumpEnd() {
     </div>
 
     <div class="pi-lab-grid-2">
-      <section class="pi-lab-card" aria-label="runLoop 节点与停止出口状态">
-        <h4>RUNLOOP 路径与分支（agent/agent-loop.ts）</h4>
+      <section class="pi-lab-card" :aria-label="copy.pathSectionAria">
+        <h4>{{ copy.pathHeading }}</h4>
 
         <div class="branch-badges">
           <span class="pi-chip" :class="currentFrame.branch === 'inner' ? 'amber active-pill' : 'gray'">
-            内层回路 (:295 → :186)
+            {{ copy.innerLoopPill }}
           </span>
           <span class="pi-chip" :class="currentFrame.branch === 'outer' ? 'amber active-pill' : 'gray'">
-            外层回路 (:302 → :186)
+            {{ copy.outerLoopPill }}
           </span>
         </div>
 
         <ol class="loop-node-list">
           <li
-            v-for="node in LOOP_NODES"
+            v-for="node in copy.loopNodes"
             :key="node.id"
             class="loop-node"
             :class="{
@@ -590,29 +547,29 @@ function jumpEnd() {
         </ol>
 
         <div class="exits-box">
-          <span class="pi-lab-label">3 个精确停止出口</span>
+          <span class="pi-lab-label">{{ copy.exitsLabel }}</span>
           <div class="exit-row" :class="{ 'exit-hit-rose': currentFrame.branch === 'exit-error' }">
-            <span class="pi-chip rose">:245 出口 1</span>
-            <span>error / aborted（忽略 finishTurn，跳过双队列）</span>
+            <span class="pi-chip rose">{{ copy.exit1Badge }}</span>
+            <span>{{ copy.exit1Desc }}</span>
           </div>
           <div class="exit-row" :class="{ 'exit-hit-amber': currentFrame.branch === 'exit-finish' }">
-            <span class="pi-chip amber">:289 出口 2</span>
-            <span>finishTurn 返回 { action: "end" }</span>
+            <span class="pi-chip amber">{{ copy.exit2Badge }}</span>
+            <span>{{ copy.exit2Desc }}</span>
           </div>
           <div class="exit-row" :class="{ 'exit-hit-teal': currentFrame.branch === 'exit-idle' }">
-            <span class="pi-chip teal">:317 出口 3</span>
-            <span>无工具结果 · 无 Steering · 无 Follow-up · 无 continue</span>
+            <span class="pi-chip teal">{{ copy.exit3Badge }}</span>
+            <span>{{ copy.exit3Desc }}</span>
           </div>
         </div>
       </section>
 
       <div class="right-stack">
-        <section class="pi-lab-card" aria-label="Steering 与 Follow-up 双队列状态">
-          <h4>待处理双队列（模式：{{ deliveryMode }}）</h4>
+        <section class="pi-lab-card" :aria-label="copy.queuesSectionAria">
+          <h4>{{ copy.queuesHeading(deliveryMode) }}</h4>
           <div class="queue-block">
             <div class="queue-head">
-              <span class="pi-chip amber">Steering（内层 :295）</span>
-              <span class="queue-count">待投递 {{ currentFrame.steering.length }} 条</span>
+              <span class="pi-chip amber">{{ copy.steeringQueueBadge }}</span>
+              <span class="queue-count">{{ copy.pendingCount(currentFrame.steering.length) }}</span>
             </div>
             <div class="queue-items">
               <motion.div
@@ -624,14 +581,14 @@ function jumpEnd() {
               >
                 {{ item.text }}
               </motion.div>
-              <span v-if="currentFrame.steering.length === 0" class="empty-hint">队列已空</span>
+              <span v-if="currentFrame.steering.length === 0" class="empty-hint">{{ copy.queueEmpty }}</span>
             </div>
           </div>
 
           <div class="queue-block">
             <div class="queue-head">
-              <span class="pi-chip violet">Follow-up（外层 :302）</span>
-              <span class="queue-count">待投递 {{ currentFrame.followUp.length }} 条</span>
+              <span class="pi-chip violet">{{ copy.followUpQueueBadge }}</span>
+              <span class="queue-count">{{ copy.pendingCount(currentFrame.followUp.length) }}</span>
             </div>
             <div class="queue-items">
               <motion.div
@@ -643,13 +600,13 @@ function jumpEnd() {
               >
                 {{ item.text }}
               </motion.div>
-              <span v-if="currentFrame.followUp.length === 0" class="empty-hint">队列已空</span>
+              <span v-if="currentFrame.followUp.length === 0" class="empty-hint">{{ copy.queueEmpty }}</span>
             </div>
           </div>
         </section>
 
-        <section class="pi-lab-card" aria-label="上下文消息与已发出事件">
-          <h4>CURRENTCONTEXT.MESSAGES（{{ currentFrame.context.length }} 条）</h4>
+        <section class="pi-lab-card" :aria-label="copy.contextSectionAria">
+          <h4>{{ copy.contextHeading(currentFrame.context.length) }}</h4>
           <div class="context-list">
             <motion.div
               v-for="entry in currentFrame.context"
@@ -664,7 +621,7 @@ function jumpEnd() {
           </div>
           <p class="step-detail-note">{{ currentFrame.detail }}</p>
           <div class="events-strip">
-            <span class="pi-lab-label">事件轨迹</span>
+            <span class="pi-lab-label">{{ copy.eventTraceLabel }}</span>
             <div class="events-chips">
               <span v-for="(ev, idx) in currentFrame.events" :key="`${idx}-${ev}`" class="pi-chip gray">
                 {{ ev }}

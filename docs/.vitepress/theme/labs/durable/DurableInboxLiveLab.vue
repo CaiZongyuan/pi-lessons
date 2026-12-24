@@ -7,23 +7,29 @@ import {
   SegmentedControlItem,
 } from '@ui-sdk/vue/segmented-control'
 import { Toolbar, ToolbarButton, ToolbarSeparator } from '@ui-sdk/vue/toolbar'
-
-type QueueMode = 'one-at-a-time' | 'all'
-type InboxKind = 'steer' | 'followUp' | 'write' | 'reset' | 'staleWrite'
-type SubmissionStatus = 'queued' | 'placed' | 'done' | 'unanswered'
+import { useLocalizedCopy } from '../../lib/i18n'
+import {
+  DURABLE_INBOX_LIVE_LAB_COPY,
+  type BoundaryNoteSpec,
+  type HandoffStepSpec,
+  type InboxDetailSpec,
+  type InboxKind,
+  type QueueMode,
+  type SubmissionStatus,
+  type TranscriptSummarySpec,
+} from './DurableInboxLiveLab.i18n'
 
 interface InboxItem {
   id: number
   kind: InboxKind
-  label: string
-  detail: string
+  detail: InboxDetailSpec
   targetHead?: number
 }
 
 interface TranscriptEntry {
   id: number
   kind: 'pi.user' | 'pi.system' | 'pi.assistant' | 'pi.tool-result' | 'app.note' | 'pi.reset'
-  summary: string
+  summary: TranscriptSummarySpec
   head?: number
 }
 
@@ -37,21 +43,27 @@ interface SubmissionRecord {
   reason?: string
 }
 
+interface HandoffTrailItem {
+  id: number
+  spec: HandoffStepSpec
+}
+
 interface LiveState {
   run?: { taskId: number; inputs: number[] }
   generation?: { attempt: number }
   tools?: Array<{ callId: string; name: string; taskId: number; status: 'running' | 'done'; output: string }>
 }
 
+const copy = useLocalizedCopy(DURABLE_INBOX_LIVE_LAB_COPY)
+
 const queueMode = ref<QueueMode>('one-at-a-time')
 const nextId = ref(16)
 const nextSeq = ref(15)
 const contextHead = ref(7)
 const stranded = ref(false)
-const handoffTrail = ref<string[]>(['gen #9 (inputs [8])'])
-const lastBoundaryNote = ref(
-  '当前处于工具调用中（pi.live.run 持有锁 taskId 9），D.6.2 预置的 followUp #13、steer #14、write #15 正在 pi.inbox 排队。',
-)
+let nextTrailId = 1
+const handoffTrail = ref<HandoffTrailItem[]>([])
+const lastBoundarySpec = ref<BoundaryNoteSpec>({ kind: 'initial' })
 const lastBoundaryTone = ref<'default' | 'teal' | 'amber' | 'rose'>('default')
 
 const inbox = ref<InboxItem[]>([])
@@ -59,17 +71,22 @@ const live = ref<LiveState>({})
 const transcript = ref<TranscriptEntry[]>([])
 const submissions = ref<SubmissionRecord[]>([])
 
+function pushTrail(spec: HandoffStepSpec) {
+  handoffTrail.value.push({ id: nextTrailId++, spec })
+}
+
 function initDefaultState() {
   queueMode.value = 'one-at-a-time'
   nextId.value = 16
   nextSeq.value = 15
   contextHead.value = 7
   stranded.value = false
-  handoffTrail.value = ['gen #9 (inputs [8])']
+  nextTrailId = 1
+  handoffTrail.value = [{ id: nextTrailId++, spec: { kind: 'initial', taskId: 9, inputs: [8] } }]
   inbox.value = [
-    { id: 13, kind: 'followUp', label: 'followUp #13', detail: '"A follow-up"' },
-    { id: 14, kind: 'steer', label: 'steer #14', detail: '"A steer"' },
-    { id: 15, kind: 'write', label: 'write #15', detail: 'app.note (无 head)' },
+    { id: 13, kind: 'followUp', detail: { kind: 'initialFollowUp' } },
+    { id: 14, kind: 'steer', detail: { kind: 'initialSteer' } },
+    { id: 15, kind: 'write', detail: { kind: 'initialWriteNoHead' } },
   ]
   live.value = {
     run: { taskId: 9, inputs: [8] },
@@ -84,9 +101,9 @@ function initDefaultState() {
     ],
   }
   transcript.value = [
-    { id: 7, kind: 'pi.user', summary: '"Count to 3."' },
-    { id: 10, kind: 'pi.system', summary: 'preamble + count tool' },
-    { id: 11, kind: 'pi.assistant', summary: 'toolUse: count { n: 3 }' },
+    { id: 7, kind: 'pi.user', summary: { kind: 'literal', text: '"Count to 3."' } },
+    { id: 10, kind: 'pi.system', summary: { kind: 'literal', text: 'preamble + count tool' } },
+    { id: 11, kind: 'pi.assistant', summary: { kind: 'literal', text: 'toolUse: count { n: 3 }' } },
   ]
   submissions.value = [
     { id: 8, type: 'input', modeLabel: 'initial', status: 'placed', entryId: 7 },
@@ -94,8 +111,7 @@ function initDefaultState() {
     { id: 14, type: 'input', modeLabel: 'steer', status: 'queued' },
     { id: 15, type: 'write', modeLabel: 'write', status: 'queued' },
   ]
-  lastBoundaryNote.value =
-    '当前处于工具调用中（pi.live.run 持有锁 taskId 9），预置了 D.6.2 的三条排队项：followUp #13、steer #14、write #15。点击「推进到 postTools 边界」观察排空顺序与无释放交接。'
+  lastBoundarySpec.value = { kind: 'initial' }
   lastBoundaryTone.value = 'default'
 }
 
@@ -147,7 +163,7 @@ function drainWrites(items: InboxItem[]): {
       transcript.value.push({
         id: entryId,
         kind: 'pi.reset',
-        summary: `head: "self" (#${entryId})`,
+        summary: { kind: 'resetSelf', entryId },
         head: entryId,
       })
       updateSubmission(item.id, { status: 'done', entryId })
@@ -156,7 +172,7 @@ function drainWrites(items: InboxItem[]): {
       transcript.value.push({
         id: entryId,
         kind: 'app.note',
-        summary: item.detail,
+        summary: { kind: 'inboxDetail', detail: item.detail },
       })
       updateSubmission(item.id, { status: 'done', entryId })
       appended.push(`#${entryId} app.note`)
@@ -187,7 +203,7 @@ function drainInputs(
       transcript.value.push({
         id: entryId,
         kind: 'pi.user',
-        summary: `${item.detail} (${item.kind})`,
+        summary: { kind: 'inboxDetail', detail: item.detail, suffixKind: item.kind },
       })
       updateSubmission(item.id, { status: 'placed', entryId })
       placedIds.push(item.id)
@@ -200,7 +216,7 @@ function drainInputs(
   return { remaining, placedIds, appended }
 }
 
-function runFinalOnIdle(triggerLabel: string) {
+function runFinalOnIdle(triggerKind: InboxKind, triggerSubId: number) {
   const seq = ++nextSeq.value
   const writeRes = drainWrites(inbox.value)
   const inputRes = drainInputs(writeRes.remaining, true)
@@ -213,12 +229,23 @@ function runFinalOnIdle(triggerLabel: string) {
       run: { taskId: newGenId, inputs: [...inputRes.placedIds] },
       generation: { attempt: 1 },
     }
-    handoffTrail.value.push(`new run gen #${newGenId} (inputs [${inputRes.placedIds.join(', ')}])`)
-    lastBoundaryNote.value = `seq ${seq}：向滞留队列的空闲对话提交「${triggerLabel}」，新项排在原滞留项之后并立即执行 final 边界，较早的队列项 [${inputRes.placedIds.join(', ')}] 先启动新运行 gen #${newGenId}。`
+    pushTrail({ kind: 'newRun', genId: newGenId, inputs: [...inputRes.placedIds] })
+    lastBoundarySpec.value = {
+      kind: 'idleFinalNewRun',
+      seq,
+      triggerKind,
+      triggerSubId,
+      placedIds: [...inputRes.placedIds],
+      newGenId,
+    }
     lastBoundaryTone.value = 'teal'
   } else {
     live.value = {}
-    lastBoundaryNote.value = `seq ${seq}：空闲对话立即执行 final 边界处理写入${writeRes.staleIds.length ? `（过时 head #${writeRes.staleIds.join(', #')} 结算为 unanswered: stale）` : ''}，对话保持空闲。`
+    lastBoundarySpec.value = {
+      kind: 'idleFinalWritesOnly',
+      seq,
+      staleIds: [...writeRes.staleIds],
+    }
     lastBoundaryTone.value = writeRes.staleIds.length ? 'rose' : 'teal'
   }
 }
@@ -227,16 +254,17 @@ function enqueue(kind: InboxKind) {
   const subId = mintId()
   const isBusy = Boolean(live.value.run)
   const hasQueued = inbox.value.length > 0
+  const targetHead = Math.max(1, contextHead.value - 2)
+  const currentHead = contextHead.value
 
-  const meta: Record<InboxKind, { type: 'input' | 'write'; label: string; detail: string; modeLabel: string }> = {
-    steer: { type: 'input', label: `steer #${subId}`, detail: `"补充纠偏 #${subId}"`, modeLabel: 'steer' },
-    followUp: { type: 'input', label: `followUp #${subId}`, detail: `"下一轮追问 #${subId}"`, modeLabel: 'followUp' },
-    write: { type: 'write', label: `write #${subId}`, detail: `app.note #${subId}`, modeLabel: 'write' },
-    reset: { type: 'write', label: `reset #${subId}`, detail: 'pi.reset (head: "self")', modeLabel: 'reset' },
+  const meta: Record<InboxKind, { type: 'input' | 'write'; detail: InboxDetailSpec; modeLabel: string }> = {
+    steer: { type: 'input', detail: { kind: 'enqueuedSteer', subId }, modeLabel: 'steer' },
+    followUp: { type: 'input', detail: { kind: 'enqueuedFollowUp', subId }, modeLabel: 'followUp' },
+    write: { type: 'write', detail: { kind: 'enqueuedWrite', subId }, modeLabel: 'write' },
+    reset: { type: 'write', detail: { kind: 'enqueuedReset' }, modeLabel: 'reset' },
     staleWrite: {
       type: 'write',
-      label: `过时 write #${subId}`,
-      detail: `head: ${Math.max(1, contextHead.value - 2)} (< 当前 head #${contextHead.value})`,
+      detail: { kind: 'enqueuedStaleWrite', targetHead, currentHead },
       modeLabel: 'stale write',
     },
   }
@@ -252,7 +280,7 @@ function enqueue(kind: InboxKind) {
   if (!isBusy && !hasQueued) {
     if (kind === 'staleWrite') {
       updateSubmission(subId, { status: 'unanswered', reason: 'stale' })
-      lastBoundaryNote.value = `对话空闲时提交过时 head write #${subId}（head ${Math.max(1, contextHead.value - 2)} < 当前起点 #${contextHead.value}），直接以 unanswered (stale) 结算，未写入对话记录。`
+      lastBoundarySpec.value = { kind: 'idleStaleWrite', subId, targetHead, currentHead }
       lastBoundaryTone.value = 'rose'
       return
     }
@@ -260,25 +288,38 @@ function enqueue(kind: InboxKind) {
       const entryId = mintId()
       if (kind === 'reset') {
         contextHead.value = entryId
-        transcript.value.push({ id: entryId, kind: 'pi.reset', summary: `head: "self" (#${entryId})`, head: entryId })
+        transcript.value.push({
+          id: entryId,
+          kind: 'pi.reset',
+          summary: { kind: 'resetSelf', entryId },
+          head: entryId,
+        })
       } else {
-        transcript.value.push({ id: entryId, kind: 'app.note', summary: info.detail })
+        transcript.value.push({
+          id: entryId,
+          kind: 'app.note',
+          summary: { kind: 'inboxDetail', detail: info.detail },
+        })
       }
       updateSubmission(subId, { status: 'done', entryId })
-      lastBoundaryNote.value = `对话空闲且收件箱为空：${info.label} 直接追加条目 #${entryId} 并结算为 done，不启动运行。`
+      lastBoundarySpec.value = { kind: 'idleDirectWrite', subKind: kind, subId, entryId }
       lastBoundaryTone.value = 'teal'
       return
     }
     const entryId = mintId()
     const genId = mintId()
-    transcript.value.push({ id: entryId, kind: 'pi.user', summary: info.detail })
+    transcript.value.push({
+      id: entryId,
+      kind: 'pi.user',
+      summary: { kind: 'inboxDetail', detail: info.detail },
+    })
     updateSubmission(subId, { status: 'placed', entryId })
     live.value = {
       run: { taskId: genId, inputs: [subId] },
       tools: [{ callId: `call-${genId}`, name: 'count', taskId: mintId(), status: 'running', output: '1\\n2\\n' }],
     }
-    handoffTrail.value.push(`new run gen #${genId} (inputs [${subId}])`)
-    lastBoundaryNote.value = `对话空闲且收件箱为空：输入 #${subId} 立即放入 (#${entryId}) 并加锁启动新运行 gen #${genId}。`
+    pushTrail({ kind: 'newRun', genId, inputs: [subId] })
+    lastBoundarySpec.value = { kind: 'idleDirectInput', subId, entryId, genId }
     lastBoundaryTone.value = 'teal'
     return
   }
@@ -286,22 +327,21 @@ function enqueue(kind: InboxKind) {
   inbox.value.push({
     id: subId,
     kind,
-    label: info.label,
     detail: info.detail,
-    targetHead: kind === 'staleWrite' ? Math.max(1, contextHead.value - 2) : undefined,
+    targetHead: kind === 'staleWrite' ? targetHead : undefined,
   })
 
   if (!isBusy && hasQueued) {
-    runFinalOnIdle(info.label)
+    runFinalOnIdle(kind, subId)
   } else {
-    lastBoundaryNote.value = `对话忙碌（pi.live.run.taskId = ${live.value.run?.taskId}）：${info.label} 原子写入并进入 pi.inbox 排队（queued）。`
+    lastBoundarySpec.value = { kind: 'busyQueued', taskId: live.value.run?.taskId, subKind: kind, subId }
     lastBoundaryTone.value = 'default'
   }
 }
 
 function advancePostTools() {
   if (!live.value.run) {
-    lastBoundaryNote.value = '当前无活跃运行（pi.live 为空），无法执行 postTools 边界。可先入队输入启动新运行。'
+    lastBoundarySpec.value = { kind: 'noActiveRunPostTools' }
     lastBoundaryTone.value = 'amber'
     return
   }
@@ -311,7 +351,7 @@ function advancePostTools() {
   transcript.value.push({
     id: toolResEntryId,
     kind: 'pi.tool-result',
-    summary: `count 结果已提交（工具轮结束）`,
+    summary: { kind: 'toolResultCommitted' },
   })
 
   const writeRes = drainWrites(inbox.value)
@@ -328,12 +368,22 @@ function advancePostTools() {
         run: { taskId: nextGenId, inputs: [...inputRes.placedIds] },
         generation: { attempt: 1 },
       }
-      handoffTrail.value.push(`reset→final 新运行 gen #${nextGenId} (inputs [${inputRes.placedIds.join(', ')}])`)
-      lastBoundaryNote.value = `seq ${seq}：postTools 边界收到排队 reset，自动转为 final 边界！原输入 [${currentRun.inputs.join(', ')}] 结算为 unanswered (reset)，并在新上下文启动 gen #${nextGenId} 回答 [${inputRes.placedIds.join(', ')}]。`
+      pushTrail({ kind: 'resetFinalNewRun', genId: nextGenId, inputs: [...inputRes.placedIds] })
+      lastBoundarySpec.value = {
+        kind: 'postToolsResetNewRun',
+        seq,
+        oldInputs: [...currentRun.inputs],
+        nextGenId,
+        placedIds: [...inputRes.placedIds],
+      }
     } else {
       live.value = {}
-      handoffTrail.value.push('reset→final 锁释放（空闲）')
-      lastBoundaryNote.value = `seq ${seq}：postTools 边界收到排队 reset，自动转为 final 边界！原输入 [${currentRun.inputs.join(', ')}] 结算为 unanswered (reset)，无待处理输入，释放 pi.live.run。`
+      pushTrail({ kind: 'resetFinalIdle' })
+      lastBoundarySpec.value = {
+        kind: 'postToolsResetIdle',
+        seq,
+        oldInputs: [...currentRun.inputs],
+      }
     }
     lastBoundaryTone.value = 'amber'
     return
@@ -348,22 +398,26 @@ function advancePostTools() {
     run: { taskId: nextGenId, inputs: mergedInputs },
     generation: { attempt: 1 },
   }
-  handoffTrail.value.push(`交接 gen #${currentRun.taskId} → #${nextGenId} (inputs [${mergedInputs.join(', ')}])`)
+  pushTrail({ kind: 'handoff', fromTaskId: currentRun.taskId, toGenId: nextGenId, inputs: mergedInputs })
 
-  const parts: string[] = []
-  if (writeRes.appended.length) parts.push(`先写入 ${writeRes.appended.join('、')}`)
-  if (writeRes.staleIds.length) parts.push(`过时 write #${writeRes.staleIds.join(', #')} 结算为 stale`)
-  if (steerRes.appended.length) parts.push(`再接入 steer：${steerRes.appended.join('、')}`)
-  if (!parts.length) parts.push('收件箱无 write/steer 可排空')
   const keptFollows = inbox.value.filter((i) => i.kind === 'followUp').length
-
-  lastBoundaryNote.value = `seq ${seq}（postTools 边界，模式 ${queueMode.value}）：${parts.join('；')}。pi.live.run 锁直接交接给 gen #${nextGenId}（绝不释放），inputs 合并为 [${mergedInputs.join(', ')}]。${keptFollows ? `仍有 ${keptFollows} 条 followUp 留在收件箱等待 final。` : ''}`
+  lastBoundarySpec.value = {
+    kind: 'postToolsHandoff',
+    seq,
+    queueMode: queueMode.value,
+    appendedWrites: [...writeRes.appended],
+    staleIds: [...writeRes.staleIds],
+    appendedSteers: [...steerRes.appended],
+    nextGenId,
+    mergedInputs,
+    keptFollows,
+  }
   lastBoundaryTone.value = 'teal'
 }
 
 function advanceFinal() {
   if (!live.value.run) {
-    lastBoundaryNote.value = '当前无活跃运行（pi.live 为空），无法执行 final 边界。'
+    lastBoundarySpec.value = { kind: 'noActiveRunFinal' }
     lastBoundaryTone.value = 'amber'
     return
   }
@@ -373,7 +427,7 @@ function advanceFinal() {
   transcript.value.push({
     id: answerId,
     kind: 'pi.assistant',
-    summary: `最终回答 #${answerId}（结算 inputs [${currentRun.inputs.join(', ')}]）`,
+    summary: { kind: 'finalAnswer', answerId, inputs: [...currentRun.inputs] },
   })
   for (const inputId of currentRun.inputs) {
     updateSubmission(inputId, { status: 'done', answerId })
@@ -398,20 +452,33 @@ function advanceFinal() {
         },
       ],
     }
-    handoffTrail.value.push(`回答 #${answerId} → 新运行 gen #${nextGenId} (inputs [${inputRes.placedIds.join(', ')}])`)
-    lastBoundaryNote.value = `seq ${seq}（final 边界，模式 ${queueMode.value}）：回答 #${answerId} 结算旧输入 [${currentRun.inputs.join(', ')}] 为 done；同一次提交排空 write 与排队的 [${inputRes.placedIds.join(', ')}]，直接启动新运行 gen #${nextGenId}。`
+    pushTrail({ kind: 'finalNewRun', answerId, genId: nextGenId, inputs: [...inputRes.placedIds] })
+    lastBoundarySpec.value = {
+      kind: 'finalNewRun',
+      seq,
+      queueMode: queueMode.value,
+      answerId,
+      oldInputs: [...currentRun.inputs],
+      placedIds: [...inputRes.placedIds],
+      nextGenId,
+    }
     lastBoundaryTone.value = 'teal'
   } else {
     live.value = {}
-    handoffTrail.value.push(`回答 #${answerId} → 清除 pi.live（空闲）`)
-    lastBoundaryNote.value = `seq ${seq}（final 边界）：回答 #${answerId} 结算 [${currentRun.inputs.join(', ')}] 为 done；无排队用户消息，清除 run / generation / tools，pi.live 回到 {}。`
+    pushTrail({ kind: 'finalIdle', answerId })
+    lastBoundarySpec.value = {
+      kind: 'finalIdle',
+      seq,
+      answerId,
+      oldInputs: [...currentRun.inputs],
+    }
     lastBoundaryTone.value = 'teal'
   }
 }
 
 function failCurrentRun() {
   if (!live.value.run) {
-    lastBoundaryNote.value = '当前没有正在进行的运行可供失败/中止。'
+    lastBoundarySpec.value = { kind: 'noActiveRunFail' }
     lastBoundaryTone.value = 'amber'
     return
   }
@@ -423,8 +490,13 @@ function failCurrentRun() {
   live.value = {}
   const hasRemainingFollowUp = inbox.value.some((i) => i.kind === 'followUp')
   stranded.value = inbox.value.length > 0
-  handoffTrail.value.push(`运行 #${currentRun.taskId} 失败/中止 → 释放锁（不执行 final）`)
-  lastBoundaryNote.value = `seq ${seq}：运行失败/中止！当前输入 [${currentRun.inputs.join(', ')}] 结算为 unanswered (model_error) 并清空 pi.live；因不执行 final 边界，${hasRemainingFollowUp ? '排队的 followUp 滞留（stranded）在 pi.inbox 中，其 wait() 永不完成，直到另有提交或显式撤回！' : '收件箱保持原样。'}`
+  pushTrail({ kind: 'runFailed', taskId: currentRun.taskId })
+  lastBoundarySpec.value = {
+    kind: 'runFailed',
+    seq,
+    oldInputs: [...currentRun.inputs],
+    hasRemainingFollowUp,
+  }
   lastBoundaryTone.value = 'rose'
 }
 
@@ -450,49 +522,50 @@ function setQueueMode(next: string | null) {
 const isBusy = computed(() => Boolean(live.value.run))
 const liveJson = computed(() => JSON.stringify(live.value, null, 2))
 const recentEntries = computed(() => transcript.value.slice(-6))
+const lastBoundaryNote = computed(() => copy.value.formatBoundaryNote(lastBoundarySpec.value))
 </script>
 
 <template>
   <div class="pi-lab">
     <div class="pi-lab-controls">
       <div class="control-row">
-        <span class="pi-lab-label">入队提交</span>
-        <Toolbar aria-label="收件箱提交入队操作栏">
-          <ToolbarButton @click="enqueue('steer')">入队 steer</ToolbarButton>
-          <ToolbarButton @click="enqueue('followUp')">入队 followUp</ToolbarButton>
-          <ToolbarButton @click="enqueue('write')">入队 write</ToolbarButton>
-          <ToolbarButton @click="enqueue('reset')">入队 reset</ToolbarButton>
-          <ToolbarButton @click="enqueue('staleWrite')">入队过时 head write</ToolbarButton>
+        <span class="pi-lab-label">{{ copy.enqueueRowLabel }}</span>
+        <Toolbar :aria-label="copy.enqueueToolbarAria">
+          <ToolbarButton @click="enqueue('steer')">{{ copy.enqueueSteer }}</ToolbarButton>
+          <ToolbarButton @click="enqueue('followUp')">{{ copy.enqueueFollowUp }}</ToolbarButton>
+          <ToolbarButton @click="enqueue('write')">{{ copy.enqueueWrite }}</ToolbarButton>
+          <ToolbarButton @click="enqueue('reset')">{{ copy.enqueueReset }}</ToolbarButton>
+          <ToolbarButton @click="enqueue('staleWrite')">{{ copy.enqueueStaleWrite }}</ToolbarButton>
         </Toolbar>
       </div>
 
       <div class="control-row">
-        <span class="pi-lab-label">队列模式</span>
+        <span class="pi-lab-label">{{ copy.queueModeLabel }}</span>
         <SegmentedControl
           :value="queueMode"
-          aria-label="引导与后续消息排空模式"
+          :aria-label="copy.queueModeAria"
           @value-change="setQueueMode"
         >
           <SegmentedControlIndicator />
-          <SegmentedControlItem value="one-at-a-time">逐条排空 (one-at-a-time)</SegmentedControlItem>
-          <SegmentedControlItem value="all">全部排空 (all)</SegmentedControlItem>
+          <SegmentedControlItem value="one-at-a-time">{{ copy.queueModeOneAtATime }}</SegmentedControlItem>
+          <SegmentedControlItem value="all">{{ copy.queueModeAll }}</SegmentedControlItem>
         </SegmentedControl>
       </div>
 
       <div class="control-row">
-        <span class="pi-lab-label">边界推进</span>
-        <Toolbar aria-label="运行边界与故障推进操作栏">
+        <span class="pi-lab-label">{{ copy.boundaryRowLabel }}</span>
+        <Toolbar :aria-label="copy.boundaryToolbarAria">
           <ToolbarButton data-variant="solid" :disabled="!isBusy" @click="advancePostTools">
-            推进到 postTools 边界
+            {{ copy.advancePostTools }}
           </ToolbarButton>
           <ToolbarButton :disabled="!isBusy" @click="advanceFinal">
-            推进到 final 边界
+            {{ copy.advanceFinal }}
           </ToolbarButton>
           <ToolbarButton data-variant="danger" :disabled="!isBusy" @click="failCurrentRun">
-            模拟运行失败/中止
+            {{ copy.failCurrentRun }}
           </ToolbarButton>
           <ToolbarSeparator />
-          <ToolbarButton @click="initDefaultState">重置收件箱实验</ToolbarButton>
+          <ToolbarButton @click="initDefaultState">{{ copy.resetLab }}</ToolbarButton>
         </Toolbar>
       </div>
     </div>
@@ -500,9 +573,9 @@ const recentEntries = computed(() => transcript.value.slice(-6))
     <div class="pi-lab-grid-2">
       <section class="pi-lab-card">
         <div class="card-head">
-          <h4>PI.INBOX 持久化队列（{{ inbox.length }} 项）</h4>
-          <span v-if="stranded" class="pi-chip rose">滞留 stranded · wait() 挂起</span>
-          <span v-else class="pi-chip violet">按提交序排队</span>
+          <h4>{{ copy.inboxHeading(inbox.length) }}</h4>
+          <span v-if="stranded" class="pi-chip rose">{{ copy.inboxStrandedBadge }}</span>
+          <span v-else class="pi-chip violet">{{ copy.inboxOrderedBadge }}</span>
         </div>
 
         <div class="inbox-list">
@@ -521,26 +594,26 @@ const recentEntries = computed(() => transcript.value.slice(-6))
               <div class="inbox-item-top">
                 <span class="pi-chip" :class="chipToneForKind(item.kind)">{{ item.kind }}</span>
                 <strong class="mono-id">sub #{{ item.id }}</strong>
-                <span v-if="stranded && item.kind === 'followUp'" class="pi-chip rose">滞留</span>
+                <span v-if="stranded && item.kind === 'followUp'" class="pi-chip rose">{{ copy.itemStrandedTag }}</span>
               </div>
-              <div class="inbox-item-detail">{{ item.detail }}</div>
+              <div class="inbox-item-detail">{{ copy.formatInboxDetail(item.detail) }}</div>
             </motion.div>
           </AnimatePresence>
           <div v-if="inbox.length === 0" class="empty-hint">
-            pi.inbox.items = []（当前无排队提交）
+            {{ copy.inboxEmptyHint }}
           </div>
         </div>
 
         <div class="boundary-rules-mini">
-          <span class="pi-chip teal">write：两边界均最先全量排空</span>
-          <span class="pi-chip amber">steer：postTools & final 接入</span>
-          <span class="pi-chip violet">followUp：仅 final 接入</span>
+          <span class="pi-chip teal">{{ copy.ruleWriteChip }}</span>
+          <span class="pi-chip amber">{{ copy.ruleSteerChip }}</span>
+          <span class="pi-chip violet">{{ copy.ruleFollowUpChip }}</span>
         </div>
       </section>
 
       <section class="pi-lab-card">
         <div class="card-head">
-          <h4>PI.LIVE 实时文档（忙碌锁判据）</h4>
+          <h4>{{ copy.liveHeading }}</h4>
           <span class="pi-chip" :class="isBusy ? 'amber' : 'forest'">
             {{ isBusy ? `BUSY · run.taskId = ${live.run?.taskId}` : 'IDLE · pi.live = {}' }}
           </span>
@@ -549,10 +622,10 @@ const recentEntries = computed(() => transcript.value.slice(-6))
         <pre class="pi-code-mini">{{ liveJson }}</pre>
 
         <div class="trail-box">
-          <span class="pi-lab-label">锁交接轨迹（不释放）</span>
+          <span class="pi-lab-label">{{ copy.handoffTrailLabel }}</span>
           <div class="trail-chips">
-            <span v-for="(step, idx) in handoffTrail.slice(-4)" :key="`${idx}-${step}`" class="pi-chip blue">
-              {{ step }}
+            <span v-for="step in handoffTrail.slice(-4)" :key="step.id" class="pi-chip blue">
+              {{ copy.formatHandoffStep(step.spec) }}
             </span>
           </div>
         </div>
@@ -562,7 +635,7 @@ const recentEntries = computed(() => transcript.value.slice(-6))
     <div class="pi-lab-grid-2">
       <section class="pi-lab-card">
         <div class="card-head">
-          <h4>对话记录尾部（当前 head = #{{ contextHead }}）</h4>
+          <h4>{{ copy.transcriptHeading(contextHead) }}</h4>
           <span class="pi-chip gray">seq {{ nextSeq }}</span>
         </div>
         <div class="entry-strip">
@@ -575,13 +648,13 @@ const recentEntries = computed(() => transcript.value.slice(-6))
             <span class="pi-chip" :class="entry.kind === 'pi.reset' ? 'plum' : entry.kind === 'app.note' ? 'teal' : 'blue'">
               #{{ entry.id }} {{ entry.kind }}
             </span>
-            <span class="entry-summary">{{ entry.summary }}</span>
+            <span class="entry-summary">{{ copy.formatTranscriptSummary(entry.summary) }}</span>
           </div>
         </div>
       </section>
 
       <section class="pi-lab-card">
-        <h4>SUBMISSION 结算表</h4>
+        <h4>{{ copy.submissionsHeading }}</h4>
         <div class="sub-list">
           <div v-for="sub in submissions.slice(-6)" :key="sub.id" class="sub-row">
             <span class="mono-id">#{{ sub.id }}</span>

@@ -8,28 +8,14 @@ import {
 } from '@ui-sdk/vue/segmented-control'
 import { Switch, SwitchThumb } from '@ui-sdk/vue/switch'
 import { Toolbar, ToolbarButton } from '@ui-sdk/vue/toolbar'
+import { useLocalizedCopy } from '../../lib/i18n'
+import { PI_TUI_DIFF_LAB_COPY } from './PiTuiDiffLab.i18n'
 
 type RendererMode = 'fullscreen' | 'regular'
 type MutationId = 'edit-viewport' | 'edit-scrollback' | 'resize-width' | 'overwidth' | 'shrink-clear'
 type OverwidthFrame = 'frame1' | 'frame2'
 
-interface DecisionRow {
-  readonly index: number
-  readonly condition: string
-  readonly action: string
-  readonly wipesScrollback: boolean
-}
-
-const DECISION_ROWS: readonly DecisionRow[] = [
-  { index: 1, condition: '1 · first frame', action: 'write every line, no clear (CSI ?2026h … l)', wipesScrollback: false },
-  { index: 2, condition: '2 · width changed', action: 'full redraw: clear screen & scrollback (CSI 2J H 3J)', wipesScrollback: true },
-  { index: 3, condition: '3 · height changed, not Termux', action: 'full redraw (Termux 键盘弹出除外)', wipesScrollback: true },
-  { index: 4, condition: '4 · clearOnShrink, fewer lines, no overlay', action: 'full redraw (PI_CLEAR_ON_SHRINK=1)', wipesScrollback: true },
-  { index: 5, condition: '5 · diff finds no changed line', action: 'move the hardware cursor only', wipesScrollback: false },
-  { index: 6, condition: '6 · only deleted lines changed', action: 'move to new end · \\r\\x1b[2K each surplus row', wipesScrollback: false },
-  { index: 7, condition: '7 · first change above the viewport', action: 'full redraw（光标无法触及回滚区）', wipesScrollback: true },
-  { index: 8, condition: '8 · otherwise', action: 'move with CSI n A/B · rewrite changed rows', wipesScrollback: false },
-]
+const copy = useLocalizedCopy(PI_TUI_DIFF_LAB_COPY)
 
 const rendererMode = ref<RendererMode>('regular')
 const mutation = ref<MutationId>('edit-viewport')
@@ -56,6 +42,7 @@ interface TermLine {
 }
 
 const sim = computed(() => {
+  const c = copy.value
   const isRegular = rendererMode.value === 'regular'
   const m = mutation.value
 
@@ -88,17 +75,15 @@ const sim = computed(() => {
     if (isRegular) {
       ansiOutput =
         '"\\u001b[?2026h\\u001b[1A\\r\\u001b[2KBETA                \\u001b[0m\\u001b]8;;\\u0007\\u001b[?2026l"'
-      bytesHint = '55 字节 · 仅重绘第 2 行（保留回滚历史）'
+      bytesHint = c.outcomes.editViewportRegular.bytesHint
       invariantTone = 'teal'
-      invariantText =
-        'TuiMainScreen 命中规则 8（otherwise）：在同步输出块 CSI ? 2026 h/l 内用相对上移 CSI 1A + 清行 CSI 2K 仅重写变更行并追加 SEGMENT_RESET（\\x1b[0m\\x1b]8;;\\x07），原书实测仅 55 字节。'
+      invariantText = c.outcomes.editViewportRegular.invariantText
     } else {
       ansiOutput =
         '"\\u001b[?2026h\\u001b[2;1H\\u001b[2KBETA                \\u001b[0m\\u001b]8;;\\u0007\\u001b[?2026l"'
-      bytesHint = '绝对定位 CSI 2;1H + CSI 2K（备用屏幕）'
+      bytesHint = c.outcomes.editViewportAlt.bytesHint
       invariantTone = 'teal'
-      invariantText =
-        'TuiAltScreen 在备用屏幕（\\x1b[?1049h）内逐行 diff，直接以绝对坐标 CSI 2;1H 加 CSI 2K 覆写第 2 行，同样包裹在 CSI ? 2026 h/l 同步输出块中。'
+      invariantText = c.outcomes.editViewportAlt.invariantText
     }
   } else if (m === 'edit-scrollback') {
     scrollbackRows = [
@@ -108,19 +93,15 @@ const sim = computed(() => {
     winningRow = 7
     if (isRegular) {
       scrollbackWiped = true
-      ansiOutput =
-        '"\\u001b[?2026h\\u001b[2J\\u001b[H\\u001b[3Juser> list files*   \\u001b[0m\\u001b]8;;\\u0007\\r\\n…(全量重写全部 8 行)…\\u001b[?2026l"'
-      bytesHint = '全量重绘 · 执行 CSI 3J 清空回滚历史'
+      ansiOutput = c.outcomes.editScrollbackRegular.ansiOutput
+      bytesHint = c.outcomes.editScrollbackRegular.bytesHint
       invariantTone = 'rose'
-      invariantText =
-        'TuiMainScreen 命中玫瑰色规则 7（first change above the viewport）：终端硬件光标无法移回已经滚入回滚缓冲区的历史行，只能发出 CSI 2J CSI H CSI 3J 全量清屏并擦除回滚历史！'
+      invariantText = c.outcomes.editScrollbackRegular.invariantText
     } else {
-      ansiOutput =
-        '"(视口外 ScrollView 缓冲区已更新；当前可见 6 行无变化，本次输出 0 字节)"'
-      bytesHint = '0 字节可见写入 · 主屏幕回滚未受影响'
+      ansiOutput = c.outcomes.editScrollbackAlt.ansiOutput
+      bytesHint = c.outcomes.editScrollbackAlt.bytesHint
       invariantTone = 'teal'
-      invariantText =
-        'TuiAltScreen 由内存中的 ScrollView 管理对话历史：修改视口上方历史行只需更新离屏缓冲区，不会触发全量清屏，更不会抹除主屏幕回滚历史。'
+      invariantText = c.outcomes.editScrollbackAlt.invariantText
     }
   } else if (m === 'resize-width') {
     widthCols = 16
@@ -135,19 +116,16 @@ const sim = computed(() => {
     ]
     if (isRegular) {
       scrollbackWiped = true
-      ansiOutput =
-        '"\\u001b[?2026h\\u001b[2J\\u001b[H\\u001b[3Jalpha           \\u001b[0m\\u001b]8;;\\u0007\\r\\n…(按 16 列全量重绘)…\\u001b[?2026l"'
-      bytesHint = '宽度 20→16 · 触发规则 2 全量重绘 + CSI 3J'
+      ansiOutput = c.outcomes.resizeWidthRegular.ansiOutput
+      bytesHint = c.outcomes.resizeWidthRegular.bytesHint
       invariantTone = 'rose'
-      invariantText =
-        'TuiMainScreen 命中玫瑰色规则 2（width changed）：终端列宽改变会使既有换行全部错位，因此立即发出 CSI 2J CSI H CSI 3J 清除屏幕与回滚历史，并按新宽度重绘全部组件。'
+      invariantText = c.outcomes.resizeWidthRegular.invariantText
     } else {
       ansiOutput =
         '"\\u001b[?2026h\\u001b[1;1H\\u001b[2Kalpha           …\\u001b[6;1H\\u001b[2Kpi 1.0.4 · ready\\u001b[?2026l"'
-      bytesHint = '备用屏幕按 16 列重排 6 行 · 不清主屏回滚'
+      bytesHint = c.outcomes.resizeWidthAlt.bytesHint
       invariantTone = 'teal'
-      invariantText =
-        'TuiAltScreen 以新宽度 16 重新调用 Component.render(16)，在备用屏幕内逐行绝对定位覆写；退出 Pi 时主屏幕原有历史完好无损。'
+      invariantText = c.outcomes.resizeWidthAlt.invariantText
     }
   } else if (m === 'overwidth') {
     const raw25 = '12345678901234567890OVER!'
@@ -157,30 +135,25 @@ const sim = computed(() => {
         lines[2] = { row: 3, text: raw25, state: 'overflow' }
         ansiOutput =
           '"\\u001b[?2026halpha               \\u001b[0m\\u001b]8;;\\u0007\\r\\nbeta                \\u001b[0m\\u001b]8;;\\u0007\\r\\n12345678901234567890OVER!\\u001b[0m\\u001b]8;;\\u0007…\\u001b[?2026l"'
-        bytesHint = 'DOC ≠ CODE #15：第 1 帧不做宽度校验，直接写出 25 列！'
+        bytesHint = c.outcomes.overwidthRegularFrame1.bytesHint
         invariantTone = 'amber'
-        invariantText =
-          'DOC ≠ CODE #15（第 1 帧）：TuiMainScreen 的宽度断言只存在于差分路径（tui-main-screen.ts:517），首次全量帧（规则 1）和全量重绘不会检查宽度，导致 25 列超宽行在第 1 帧静默逃逸！'
+        invariantText = c.outcomes.overwidthRegularFrame1.invariantText
       } else {
         winningRow = 8
         crashed = true
         lines[2] = { row: 3, text: raw25, state: 'overflow' }
-        ansiOutput =
-          'CRASH → 写入 pi-tui-crash.log 并调用 stop()\nError: 渲染行 3 超过终端宽度（25 > 20）。\n  at TuiMainScreen.doRender (tui/tui-main-screen.ts:517)'
-        bytesHint = 'DOC ≠ CODE #15：第 2 帧差分路径触发崩溃！'
+        ansiOutput = c.outcomes.overwidthRegularFrame2.ansiOutput
+        bytesHint = c.outcomes.overwidthRegularFrame2.bytesHint
         invariantTone = 'rose'
-        invariantText =
-          'DOC ≠ CODE #15（第 2 帧）：一旦进入差分路径（规则 8），TuiMainScreen 立刻校验每行 visibleWidth：发现 25 > 20，写入 pi-tui-crash.log、停止 TUI 并抛错！务必用 truncateToWidth() 并在 regular 模式下测试。'
+        invariantText = c.outcomes.overwidthRegularFrame2.invariantText
       }
     } else {
       winningRow = overwidthFrame.value === 'frame1' ? 1 : 8
       lines[2] = { row: 3, text: raw25.slice(0, 20), state: 'clipped' }
-      ansiOutput =
-        '"\\u001b[?2026h\\u001b[3;1H\\u001b[2K12345678901234567890\\u001b[0m\\u001b]8;;\\u0007\\u001b[?2026l"  // 后 5 列 "OVER!" 已被 sliceByColumn 静默裁切'
-      bytesHint = 'DOC ≠ CODE #15：TuiAltScreen 静默裁切，两帧均不报错'
+      ansiOutput = c.outcomes.overwidthAlt.ansiOutput
+      bytesHint = c.outcomes.overwidthAlt.bytesHint
       invariantTone = 'amber'
-      invariantText =
-        'DOC ≠ CODE #15（fullscreen 默认模式）：Pi 默认启用 TuiAltScreen，它通过 sliceByColumn 将 25 列超宽行静默裁切至 20 列（tui-alt-screen.ts:1692），因此会掩盖组件超宽缺陷，直到用户切到 tuiMode: "regular" 才崩溃！'
+      invariantText = c.outcomes.overwidthAlt.invariantText
     }
   } else {
     lines = [
@@ -188,36 +161,32 @@ const sim = computed(() => {
       { row: 2, text: 'beta                ', state: 'normal' },
       { row: 3, text: '────────────────────', state: 'normal' },
       { row: 4, text: 'pi 1.0.4 · ready    ', state: 'normal' },
-      { row: 5, text: '(原第 5 行已收缩)   ', state: 'cleared' },
-      { row: 6, text: '(原第 6 行已收缩)   ', state: 'cleared' },
+      { row: 5, text: c.shrunkRow5, state: 'cleared' },
+      { row: 6, text: c.shrunkRow6, state: 'cleared' },
     ]
     if (isRegular) {
       if (clearOnShrink.value) {
         winningRow = 4
         scrollbackWiped = true
-        ansiOutput =
-          '"\\u001b[?2026h\\u001b[2J\\u001b[H\\u001b[3Jalpha               \\u001b[0m\\u001b]8;;\\u0007\\r\\n…(重写剩余 4 行)…\\u001b[?2026l"'
-        bytesHint = 'PI_CLEAR_ON_SHRINK=1 且无浮层 → 规则 4 全量重绘 + CSI 3J'
+        ansiOutput = c.outcomes.shrinkRegularClear.ansiOutput
+        bytesHint = c.outcomes.shrinkRegularClear.bytesHint
         invariantTone = 'rose'
-        invariantText =
-          '开启 PI_CLEAR_ON_SHRINK=1（或 terminal.clearOnShrink）且当前无浮层时，内容行数减少命中玫瑰色规则 4，触发全量重绘并清除回滚历史；关闭它即可对比规则 6 的温和清行。'
+        invariantText = c.outcomes.shrinkRegularClear.invariantText
       } else {
         winningRow = 6
         ansiOutput =
           '"\\u001b[?2026h\\u001b[1B\\r\\u001b[2K\\u001b[1B\\r\\u001b[2K\\u001b[2A\\u001b[?2026l"'
-        bytesHint = 'PI_CLEAR_ON_SHRINK=0 → 规则 6 仅清除多余 2 行（保留回滚）'
+        bytesHint = c.outcomes.shrinkRegularKeep.bytesHint
         invariantTone = 'teal'
-        invariantText =
-          '未开启 clearOnShrink 时，内容收缩落入规则 6（only deleted lines changed）：只移动光标到新末尾，用 \\r\\x1b[2K 逐行擦除多余的第 5、6 行，完好保留终端回滚历史。'
+        invariantText = c.outcomes.shrinkRegularKeep.invariantText
       }
     } else {
       winningRow = 6
       ansiOutput =
         '"\\u001b[?2026h\\u001b[5;1H\\u001b[2K\\u001b[6;1H\\u001b[2K\\u001b[?2026l"'
-      bytesHint = '备用屏幕仅擦除第 5、6 行'
+      bytesHint = c.outcomes.shrinkAlt.bytesHint
       invariantTone = 'teal'
-      invariantText =
-        'TuiAltScreen 在备用屏幕直接用绝对坐标擦除不再占用的第 5、6 行，不涉及回滚缓冲区清理。'
+      invariantText = c.outcomes.shrinkAlt.invariantText
     }
   }
 
@@ -241,10 +210,10 @@ const sim = computed(() => {
   <div class="pi-lab">
     <div class="pi-lab-controls td-controls">
       <div class="td-row">
-        <span class="pi-lab-label">渲染器模式</span>
+        <span class="pi-lab-label">{{ copy.rendererModeLabel }}</span>
         <SegmentedControl
           :value="rendererMode"
-          aria-label="TUI 渲染器模式"
+          :aria-label="copy.rendererModeAria"
           @value-change="setRendererMode"
         >
           <SegmentedControlIndicator />
@@ -255,18 +224,18 @@ const sim = computed(() => {
         <SegmentedControl
           v-if="mutation === 'overwidth'"
           :value="overwidthFrame"
-          aria-label="超宽行渲染帧次"
+          :aria-label="copy.overwidthFrameAria"
           @value-change="setOverwidthFrame"
         >
           <SegmentedControlIndicator />
-          <SegmentedControlItem value="frame1">第 1 帧（全量首次）</SegmentedControlItem>
-          <SegmentedControlItem value="frame2">第 2 帧（差分更新）</SegmentedControlItem>
+          <SegmentedControlItem value="frame1">{{ copy.overwidthFrame1 }}</SegmentedControlItem>
+          <SegmentedControlItem value="frame2">{{ copy.overwidthFrame2 }}</SegmentedControlItem>
         </SegmentedControl>
 
         <label v-if="mutation === 'shrink-clear'" class="pi-field-inline">
           <Switch
             :checked="clearOnShrink"
-            aria-label="启用 PI_CLEAR_ON_SHRINK 清除回滚"
+            :aria-label="copy.clearOnShrinkAria"
             @checked-change="(v: boolean) => (clearOnShrink = v)"
           >
             <SwitchThumb />
@@ -276,42 +245,42 @@ const sim = computed(() => {
       </div>
 
       <div class="td-row">
-        <span class="pi-lab-label">帧变更预设</span>
-        <Toolbar aria-label="终端帧变更操作">
+        <span class="pi-lab-label">{{ copy.presetLabel }}</span>
+        <Toolbar :aria-label="copy.presetToolbarAria">
           <ToolbarButton
             :data-variant="mutation === 'edit-viewport' ? 'solid' : undefined"
             :aria-pressed="mutation === 'edit-viewport'"
             @click="pickMutation('edit-viewport')"
           >
-            修改视口内 1 行
+            {{ copy.presets['edit-viewport'] }}
           </ToolbarButton>
           <ToolbarButton
             :data-variant="mutation === 'edit-scrollback' ? 'solid' : undefined"
             :aria-pressed="mutation === 'edit-scrollback'"
             @click="pickMutation('edit-scrollback')"
           >
-            修改视口上方历史行
+            {{ copy.presets['edit-scrollback'] }}
           </ToolbarButton>
           <ToolbarButton
             :data-variant="mutation === 'resize-width' ? 'solid' : undefined"
             :aria-pressed="mutation === 'resize-width'"
             @click="pickMutation('resize-width')"
           >
-            缩放终端宽度
+            {{ copy.presets['resize-width'] }}
           </ToolbarButton>
           <ToolbarButton
             :data-variant="mutation === 'overwidth' ? 'solid' : undefined"
             :aria-pressed="mutation === 'overwidth'"
             @click="pickMutation('overwidth')"
           >
-            输出 25 列超宽行 (第1帧 vs 第2帧)
+            {{ copy.presets.overwidth }}
           </ToolbarButton>
           <ToolbarButton
             :data-variant="mutation === 'shrink-clear' ? 'solid' : undefined"
             :aria-pressed="mutation === 'shrink-clear'"
             @click="pickMutation('shrink-clear')"
           >
-            内容收缩 + PI_CLEAR_ON_SHRINK
+            {{ copy.presets['shrink-clear'] }}
           </ToolbarButton>
         </Toolbar>
       </div>
@@ -319,7 +288,7 @@ const sim = computed(() => {
 
     <div class="pi-lab-grid-2">
       <div class="pi-lab-card td-term-card">
-        <h4>虚拟终端 {{ sim.widthCols }} × 6 视口</h4>
+        <h4>{{ copy.terminalTitle(sim.widthCols) }}</h4>
 
         <div class="td-terminal" :class="{ 'is-crashed': sim.crashed }">
           <div class="td-ruler">
@@ -333,7 +302,7 @@ const sim = computed(() => {
             :class="{ 'is-wiped': sim.scrollbackWiped }"
           >
             <div class="td-zone-tag">
-              {{ sim.scrollbackWiped ? 'SCROLLBACK · 已执行 CSI 3J 擦除' : 'SCROLLBACK · 历史区（光标不可达）' }}
+              {{ sim.scrollbackWiped ? copy.scrollbackWipedTag : copy.scrollbackNormalTag }}
             </div>
             <div
               v-for="srow in sim.scrollbackRows"
@@ -348,7 +317,7 @@ const sim = computed(() => {
 
           <div class="td-viewport">
             <div class="td-zone-tag">
-              {{ sim.isRegular ? 'VIEWPORT · 主屏幕 6 行' : 'ALT SCREEN (\\x1b[?1049h) · 6 行' }}
+              {{ sim.isRegular ? copy.viewportMainTag : copy.viewportAltTag }}
             </div>
             <div
               v-for="line in sim.lines"
@@ -368,25 +337,21 @@ const sim = computed(() => {
           </div>
 
           <div v-if="sim.crashed" class="td-crash-banner">
-            TUI 已停止 · 渲染行 3 超过终端宽度（25 &gt; 20）
+            {{ copy.crashBanner }}
           </div>
         </div>
       </div>
 
       <div class="pi-lab-card">
         <h4>
-          {{
-            sim.isRegular
-              ? 'TuiMainScreen 8 规则决策阶梯（首匹配生效）'
-              : 'TuiAltScreen 备用屏幕路径（对照主屏幕 8 规则）'
-          }}
+          {{ sim.isRegular ? copy.ladderTitleMain : copy.ladderTitleAlt }}
         </h4>
         <div v-if="!sim.isRegular" class="td-alt-banner">
-          TuiAltScreen 不走主屏幕回滚清屏阶梯：始终在 \x1b[?1049h 内用 sliceByColumn 裁切超宽行，并以 CSI &lt;row&gt;;1H + CSI 2K 更新差异行。
+          {{ copy.altBanner }}
         </div>
         <ol class="td-ladder" :class="{ 'is-alt': !sim.isRegular }">
           <li
-            v-for="row in DECISION_ROWS"
+            v-for="row in copy.decisionRows"
             :key="row.index"
             class="td-decision"
             :class="{
@@ -404,7 +369,7 @@ const sim = computed(() => {
 
     <div class="pi-lab-card">
       <div class="td-ansi-head">
-        <h4>实际写出 ANSI 序列 / 异常结果</h4>
+        <h4>{{ copy.ansiHeading }}</h4>
         <span class="pi-chip" :class="sim.crashed || sim.scrollbackWiped ? 'rose' : 'indigo'">
           {{ sim.bytesHint }}
         </span>

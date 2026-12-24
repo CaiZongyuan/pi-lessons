@@ -5,6 +5,22 @@ Every release records the exact upstream Pi Monorepo version and commit hash ver
 
 ---
 
+## [0.5.0] — 2026-12-24 · Full 4-Language Labs, JA/KO Core Chapters, Smart Locale Routing & Shared Snippets
+
+### Added
+- **Full 4-language (`en`, `zh-CN`, `ja`, `ko`) localization across all 28 interactive labs & `ManualFigure`**:
+  - Added strongly-typed lazy-loaded companion dictionaries (`*.i18n.ts`) and `useLocalizedCopy()` across all 27 remaining labs (`pi104/`, `durable/`, `roam/`), `ManualFigure.vue` + `figures.ts`, `registry.ts`, `AdjustableTable.vue`, `BookFigure.vue`, `LiveLab.vue`, `LibraryCommandPalette.vue`, `GlossaryHoverBar.vue`, and `Layout.vue`.
+- **52 Japanese (`/ja/`) and Korean (`/ko/`) core chapters** mirroring all 26 English chapters across **Pi Agent**, **Pi Durable**, and **Pi Roam**, complete with localized sidebars, book roadmaps, and 225 searchable sections across 4 locales.
+- **Smart cross-locale routing (`locale-routes.ts` + `vitepress-langs.ts`)**: Overrides VitePress's language switcher composable so switching between `en`, `zh-CN`, `ja`, and `ko` from any page maps cleanly to the matching chapter without 404s.
+- **Language-agnostic semantic Markdown containers (`manual-markdown.ts`)**: Added `::: takeaway`, `::: footgun`, `::: rule`, `::: doc-gap`, `::: why`, `::: editorial`, `::: sources`, and `::: note` alongside 4-language blockquote/source detection.
+- **Shared cross-language code snippets (`docs/snippets/`)**: Extracted 9 shared TypeScript examples imported via VitePress `<<< @/snippets/...` across locales.
+- **Automated 4-locale i18n verification**: Expanded Vitest (`39/39`) and Playwright E2E (`4/4`) suites to enforce SSR, WebMCP accessible labels, zero Chinese character leakage in `en` and `ko` labs/components, and zero-404 cross-locale switcher links.
+
+### Changed
+- **Smaller eager theme bundle (`968.8 KB` → `811.3 KB`)**: Async-loaded `ManualFigure`, `ZeroToHeroEvolutionLab`, and `_search-index.json` while keeping all lab i18n dictionaries split into per-lab chunks.
+
+---
+
 ## [0.4.0] — 2026-12-24 · Zero to Hero, Multi-Language & Pi v1.11.0 Source Alignment
 
 ### Added

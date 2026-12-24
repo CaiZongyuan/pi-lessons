@@ -35,14 +35,11 @@ In **`v1.7.0`**, Pi **completely deleted install/update phone-home telemetry** �
 In their place, outbound HTTP identification and local observability are cleanly separated:
 
 1. **Explicit Request Attribution (`ClientIdentity` + `PI_ATTRIBUTION`)**:
-   - Defined in `packages/ai/src/utils/identity.ts` and defaulted in `packages/agent/src/agent-loop.ts:40`:
-     ```ts
-     export const DEFAULT_AGENT_IDENTITY: ClientIdentity = {
-       attribution: PI_ATTRIBUTION,
-       client: "pi-agent-core",
-     };
-     ```
-   - Replaces legacy `getPiUserAgent()`. Callers and downstream apps override `ClientIdentity` field-by-field (`client`, `attribution`) so model providers receive clean, explicit `User-Agent` / attribution headers — zero hidden background pings.
+   Defined in `packages/ai/src/utils/identity.ts` and defaulted in `packages/agent/src/agent-loop.ts:40`:
+
+<<< @/snippets/pi-agent/default-identity.ts
+
+   Replaces legacy `getPiUserAgent()`. Callers and downstream apps override `ClientIdentity` field-by-field (`client`, `attribution`) so model providers receive clean, explicit `User-Agent` / attribution headers — zero hidden background pings.
 
 2. **Real `pi-telemetry` Producers (`@earendil-works/pi-telemetry`, 1,473 LOC)**:
    - Unlike early `v1.0.4` where `pi-telemetry` had mostly empty contracts, `v1.11.0` ships active, schema-typed producers across both `pi-ai` and `pi-durable`:

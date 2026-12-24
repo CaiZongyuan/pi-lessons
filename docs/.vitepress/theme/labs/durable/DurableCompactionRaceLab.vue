@@ -16,6 +16,11 @@ import {
 } from '@ui-sdk/vue/slider'
 import { Tabs, TabsList, TabsPanel, TabsTab } from '@ui-sdk/vue/tabs'
 import { Toolbar, ToolbarButton } from '@ui-sdk/vue/toolbar'
+import { useLocalizedCopy } from '../../lib/i18n'
+import {
+  DURABLE_COMPACTION_RACE_LAB_COPY,
+  type CompactionZone,
+} from './DurableCompactionRaceLab.i18n'
 
 type TabKey = 'thresholds' | 'race'
 type FinishOrder = 'a-first' | 'b-first'
@@ -28,6 +33,7 @@ interface StripMsg {
   tokens: number
 }
 
+const copy = useLocalizedCopy(DURABLE_COMPACTION_RACE_LAB_COPY)
 const activeTab = ref<TabKey>('thresholds')
 
 const contextWindow = ref(3000)
@@ -68,7 +74,7 @@ const backgroundThreshold = computed(() =>
   backgroundTokens.value > 0 ? Math.max(0, blockingThreshold.value - backgroundTokens.value) : null,
 )
 
-const zone = computed<'normal' | 'background' | 'blocking' | 'overflow'>(() => {
+const zone = computed<CompactionZone>(() => {
   if (estimatedTokens.value > contextWindow.value) return 'overflow'
   if (estimatedTokens.value > blockingThreshold.value) return 'blocking'
   if (backgroundThreshold.value !== null && estimatedTokens.value > backgroundThreshold.value) {
@@ -168,19 +174,19 @@ const raceResult = computed(() => {
       :value="activeTab"
       @value-change="setActiveTab"
     >
-      <TabsList aria-label="压缩机制实验视图切换">
-        <TabsTab value="thresholds">双阈值与切点对齐</TabsTab>
-        <TabsTab value="race">并发压缩 stale 竞态</TabsTab>
+      <TabsList :aria-label="copy.tabsAria">
+        <TabsTab value="thresholds">{{ copy.tabThresholds }}</TabsTab>
+        <TabsTab value="race">{{ copy.tabRace }}</TabsTab>
       </TabsList>
 
       <TabsPanel value="thresholds">
         <div class="pi-lab">
           <div class="pi-lab-controls">
-            <span class="pi-lab-label">快速场景</span>
-            <Toolbar aria-label="压缩阈值参数预设栏">
-              <ToolbarButton @click="applyExample25">示例 25 参数 (3000 窗口)</ToolbarButton>
+            <span class="pi-lab-label">{{ copy.presetsLabel }}</span>
+            <Toolbar :aria-label="copy.presetsToolbarAria">
+              <ToolbarButton @click="applyExample25">{{ copy.presetExample25 }}</ToolbarButton>
               <ToolbarButton data-variant="danger" @click="applySmallWindowTrap">
-                小窗口 keepRecent 溢出陷阱
+                {{ copy.presetSmallWindowTrap }}
               </ToolbarButton>
             </Toolbar>
           </div>
@@ -195,7 +201,7 @@ const raceResult = computed(() => {
                 :format="() => `${estimatedTokens} / ${contextWindow} tokens`"
               >
                 <div class="meter-label-row">
-                  <MeterLabel>估算请求长度与压缩区间</MeterLabel>
+                  <MeterLabel>{{ copy.meterLabel }}</MeterLabel>
                   <div class="meter-right">
                     <span
                       class="pi-chip"
@@ -207,15 +213,7 @@ const raceResult = computed(() => {
                             : 'rose'
                       "
                     >
-                      {{
-                        zone === 'normal'
-                          ? '正常（不压缩）'
-                          : zone === 'background'
-                            ? '后台压缩区间（发请求 + 后台 write）'
-                            : zone === 'blocking'
-                              ? '阻塞压缩区间（先压缩再重算）'
-                              : '已超窗口（overflow · 最多补救 1 次）'
-                      }}
+                      {{ copy.zones[zone] }}
                     </span>
                     <MeterValue />
                   </div>
@@ -228,24 +226,24 @@ const raceResult = computed(() => {
 
             <div class="threshold-legend">
               <span class="pi-chip amber">
-                后台界线：{{ backgroundThreshold === null ? '已关闭 (backgroundTokens=0)' : `${backgroundThreshold} tok` }}
+                {{ copy.backgroundThresholdChip(backgroundThreshold) }}
               </span>
               <span class="pi-chip rose">
-                阻塞界线（window − reserve）：{{ blockingThreshold }} tok
+                {{ copy.blockingThresholdChip(blockingThreshold) }}
               </span>
               <span class="pi-chip blue">
-                keepRecentTokens：{{ keepRecentTokens }} tok
+                {{ copy.keepRecentChip(keepRecentTokens) }}
               </span>
             </div>
           </div>
 
           <div class="pi-lab-grid-2">
             <div class="pi-lab-card sliders-box">
-              <h4>TOKEN 预算滑块（SETTINGS.COMPACTION）</h4>
+              <h4>{{ copy.slidersHeading }}</h4>
 
               <div class="slider-field">
                 <div class="slider-row-head">
-                  <span class="pi-lab-label">contextWindow（上下文窗口）</span>
+                  <span class="pi-lab-label">{{ copy.sliderContextWindowLabel }}</span>
                 </div>
                 <Slider
                   :value="contextWindow"
@@ -259,7 +257,7 @@ const raceResult = computed(() => {
                   <SliderControl>
                     <SliderTrack>
                       <SliderIndicator />
-                      <SliderThumb aria-label="调整 contextWindow 上下文窗口" />
+                      <SliderThumb :aria-label="copy.sliderContextWindowAria" />
                     </SliderTrack>
                   </SliderControl>
                 </Slider>
@@ -267,7 +265,7 @@ const raceResult = computed(() => {
 
               <div class="slider-field">
                 <div class="slider-row-head">
-                  <span class="pi-lab-label">reserveTokens（阻塞预留）</span>
+                  <span class="pi-lab-label">{{ copy.sliderReserveTokensLabel }}</span>
                 </div>
                 <Slider
                   :value="reserveTokens"
@@ -281,7 +279,7 @@ const raceResult = computed(() => {
                   <SliderControl>
                     <SliderTrack>
                       <SliderIndicator />
-                      <SliderThumb aria-label="调整 reserveTokens 阻塞预留" />
+                      <SliderThumb :aria-label="copy.sliderReserveTokensAria" />
                     </SliderTrack>
                   </SliderControl>
                 </Slider>
@@ -289,7 +287,7 @@ const raceResult = computed(() => {
 
               <div class="slider-field">
                 <div class="slider-row-head">
-                  <span class="pi-lab-label">backgroundTokens（后台提前量，0 关闭）</span>
+                  <span class="pi-lab-label">{{ copy.sliderBackgroundTokensLabel }}</span>
                 </div>
                 <Slider
                   :value="backgroundTokens"
@@ -303,7 +301,7 @@ const raceResult = computed(() => {
                   <SliderControl>
                     <SliderTrack>
                       <SliderIndicator />
-                      <SliderThumb aria-label="调整 backgroundTokens 后台提前量" />
+                      <SliderThumb :aria-label="copy.sliderBackgroundTokensAria" />
                     </SliderTrack>
                   </SliderControl>
                 </Slider>
@@ -311,7 +309,7 @@ const raceResult = computed(() => {
 
               <div class="slider-field">
                 <div class="slider-row-head">
-                  <span class="pi-lab-label">keepRecentTokens（保留尾部预算）</span>
+                  <span class="pi-lab-label">{{ copy.sliderKeepRecentTokensLabel }}</span>
                 </div>
                 <Slider
                   :value="keepRecentTokens"
@@ -325,7 +323,7 @@ const raceResult = computed(() => {
                   <SliderControl>
                     <SliderTrack>
                       <SliderIndicator />
-                      <SliderThumb aria-label="调整 keepRecentTokens 保留最近 token" />
+                      <SliderThumb :aria-label="copy.sliderKeepRecentTokensAria" />
                     </SliderTrack>
                   </SliderControl>
                 </Slider>
@@ -333,7 +331,7 @@ const raceResult = computed(() => {
 
               <div class="slider-field">
                 <div class="slider-row-head">
-                  <span class="pi-lab-label">当前估算请求 Token 数</span>
+                  <span class="pi-lab-label">{{ copy.sliderEstimatedTokensLabel }}</span>
                 </div>
                 <Slider
                   :value="estimatedTokens"
@@ -347,7 +345,7 @@ const raceResult = computed(() => {
                   <SliderControl>
                     <SliderTrack>
                       <SliderIndicator />
-                      <SliderThumb aria-label="调整当前估算请求 token 数" />
+                      <SliderThumb :aria-label="copy.sliderEstimatedTokensAria" />
                     </SliderTrack>
                   </SliderControl>
                 </Slider>
@@ -356,10 +354,10 @@ const raceResult = computed(() => {
 
             <div class="pi-lab-card">
               <div class="card-head">
-                <h4>切点对齐条（总计 {{ totalStripTokens }} TOK）</h4>
-                <span v-if="cutAnalysis.snappedOffTool" class="pi-chip amber">已从 toolResult 前移对齐</span>
-                <span v-else-if="!cutAnalysis.compacts" class="pi-chip gray">免压缩（全量保留）</span>
-                <span v-else class="pi-chip teal">切点落在合法消息</span>
+                <h4>{{ copy.cutStripHeading(totalStripTokens) }}</h4>
+                <span v-if="cutAnalysis.snappedOffTool" class="pi-chip amber">{{ copy.cutStatusSnapped }}</span>
+                <span v-else-if="!cutAnalysis.compacts" class="pi-chip gray">{{ copy.cutStatusSkipped }}</span>
+                <span v-else class="pi-chip teal">{{ copy.cutStatusValid }}</span>
               </div>
 
               <div class="msg-strip">
@@ -378,28 +376,28 @@ const raceResult = computed(() => {
                   <strong class="msg-tag">{{ msg.tag }}</strong>
                   <span class="msg-tok">{{ msg.tokens }}t</span>
                   <span v-if="cutAnalysis.snappedOffTool && idx === cutAnalysis.rawIndex" class="pi-chip rose">
-                    禁落 toolResult
+                    {{ copy.chipForbidToolResult }}
                   </span>
                   <span v-if="cutAnalysis.compacts && idx === cutAnalysis.snappedIndex" class="pi-chip plum">
-                    head 起点
+                    {{ copy.chipHeadStart }}
                   </span>
                 </div>
               </div>
 
               <div class="cut-stats">
                 <span class="pi-chip plum">
-                  实际保留：{{ cutAnalysis.keptTokens }} tok（目标 {{ keepRecentTokens }} tok）
+                  {{ copy.actualKeptChip(cutAnalysis.keptTokens, keepRecentTokens) }}
                 </span>
                 <span class="pi-chip blue">
-                  摘要 head：{{ cutAnalysis.compacts ? `#${MESSAGES[cutAnalysis.snappedIndex].id}` : '无（不压缩）' }}
+                  {{ copy.summaryHeadChip(cutAnalysis.compacts ? MESSAGES[cutAnalysis.snappedIndex].id : null) }}
                 </span>
               </div>
 
               <div v-if="smallWindowOverflowRisk" class="pi-lab-invariant tone-rose" style="margin-top: 10px">
-                小窗口警告：keepRecentTokens ({{ keepRecentTokens }}) ≥ 阻塞界线 ({{ blockingThreshold }})！压缩几乎无法缩减前缀，极易在未缩容前或二次请求时直接触发 overflow → model_error。
+                {{ copy.smallWindowWarning(keepRecentTokens, blockingThreshold) }}
               </div>
               <div v-else class="pi-lab-invariant tone-teal" style="margin-top: 10px">
-                从最新条目向前累加至 {{ keepRecentTokens }} tok；若原始切点落在 toolResult 上，必向后（较新方向）移到下一条 user/assistant 消息，保证保留区不含孤立 toolResult（最终保留可少于 {{ keepRecentTokens }} tok）。
+                {{ copy.cutAlignmentInvariant(keepRecentTokens) }}
               </div>
             </div>
           </div>
@@ -410,46 +408,46 @@ const raceResult = computed(() => {
         <div class="pi-lab">
           <div class="pi-lab-controls">
             <div class="control-row">
-              <span class="pi-lab-label">完成顺序</span>
+              <span class="pi-lab-label">{{ copy.finishOrderLabel }}</span>
               <SegmentedControl
                 :value="finishOrder"
-                aria-label="并发压缩完成先后顺序"
+                :aria-label="copy.finishOrderAria"
                 @value-change="setFinishOrder"
               >
                 <SegmentedControlIndicator />
-                <SegmentedControlItem value="a-first">A 先完成，B 后完成</SegmentedControlItem>
-                <SegmentedControlItem value="b-first">B 先完成，A 后完成</SegmentedControlItem>
+                <SegmentedControlItem value="a-first">{{ copy.finishOrderAFirst }}</SegmentedControlItem>
+                <SegmentedControlItem value="b-first">{{ copy.finishOrderBFirst }}</SegmentedControlItem>
               </SegmentedControl>
             </div>
 
             <div class="control-row">
-              <span class="pi-lab-label">切点关系</span>
+              <span class="pi-lab-label">{{ copy.cutRelationLabel }}</span>
               <SegmentedControl
                 :value="cutRelation"
-                aria-label="并发压缩 A 与 B 的切点大小关系"
+                :aria-label="copy.cutRelationAria"
                 @value-change="setCutRelation"
               >
                 <SegmentedControlIndicator />
-                <SegmentedControlItem value="a-gt-b">A 切点 150 &gt; B 切点 70</SegmentedControlItem>
-                <SegmentedControlItem value="a-le-b">A 切点 60 ≤ B 切点 70</SegmentedControlItem>
+                <SegmentedControlItem value="a-gt-b">{{ copy.cutRelationAGtB }}</SegmentedControlItem>
+                <SegmentedControlItem value="a-le-b">{{ copy.cutRelationALeB }}</SegmentedControlItem>
               </SegmentedControl>
             </div>
           </div>
 
           <div class="pi-lab-card">
-            <h4>对话记录 ID 轴（#1 … #60 … #70 … #100 … #150）</h4>
+            <h4>{{ copy.axisHeading }}</h4>
             <div class="ruler-axis">
               <span class="pi-chip gray">#1</span>
               <span class="pi-chip" :class="headA === 60 ? 'plum' : 'gray'">#60</span>
-              <span class="pi-chip amber">#70 (B 切点)</span>
-              <span class="pi-chip gray">#100 (B 采样尾)</span>
-              <span class="pi-chip" :class="headA === 150 ? 'plum' : 'gray'">#150 (A 切点)</span>
+              <span class="pi-chip amber">{{ copy.rulerBCut }}</span>
+              <span class="pi-chip gray">{{ copy.rulerBSampleTail }}</span>
+              <span class="pi-chip" :class="headA === 150 ? 'plum' : 'gray'">{{ copy.rulerACut }}</span>
             </div>
 
             <div class="race-lanes">
               <div class="race-lane">
                 <div class="lane-meta">
-                  <strong>1. 先落地：{{ raceResult.first.name }}</strong>
+                  <strong>{{ copy.laneFirstCommitted(raceResult.first.name) }}</strong>
                   <span class="pi-chip forest">{{ raceResult.firstStatus }} · head = #{{ raceResult.first.head }}</span>
                 </div>
                 <div class="lane-bar-track">
@@ -457,14 +455,14 @@ const raceResult = computed(() => {
                     class="lane-bar bar-first"
                     :style="{ width: `${Math.round((raceResult.first.head / 150) * 100)}%` }"
                   >
-                    替换 #1..#{{ raceResult.first.head - 1 }} → 确立新起点 #{{ raceResult.first.head }}
+                    {{ copy.laneFirstBar(raceResult.first.head - 1, raceResult.first.head) }}
                   </div>
                 </div>
               </div>
 
               <div class="race-lane">
                 <div class="lane-meta">
-                  <strong>2. 后到达：{{ raceResult.second.name }}</strong>
+                  <strong>{{ copy.laneSecondArrived(raceResult.second.name) }}</strong>
                   <span class="pi-chip" :class="raceResult.secondWins ? 'forest' : 'rose'">
                     {{ raceResult.secondStatus }} · head = #{{ raceResult.second.head }}
                     ({{ raceResult.second.head }} {{ raceResult.secondWins ? '≥' : '<' }} {{ raceResult.first.head }})
@@ -478,8 +476,8 @@ const raceResult = computed(() => {
                   >
                     {{
                       raceResult.secondWins
-                        ? `不回退起点 → 放入并推进 head 至 #${raceResult.second.head}`
-                        : `早于当前起点 #${raceResult.first.head} → 判为 stale 丢弃`
+                        ? copy.laneSecondWinBar(raceResult.second.head)
+                        : copy.laneSecondStaleBar(raceResult.first.head)
                     }}
                   </div>
                 </div>
@@ -489,21 +487,21 @@ const raceResult = computed(() => {
 
           <div class="pi-lab-grid-2">
             <section class="pi-lab-card">
-              <h4>最终生效上下文起点</h4>
+              <h4>{{ copy.finalHeadHeading }}</h4>
               <div class="final-head-row">
-                <span class="pi-chip teal">最终 head = #{{ raceResult.finalHead }}</span>
+                <span class="pi-chip teal">{{ copy.finalHeadChip(raceResult.finalHead) }}</span>
                 <span class="pi-chip blue">
-                  {{ raceResult.secondWins ? '两次摘要均成功写入，后者覆盖前者' : '后者以 unanswered (stale) 结算' }}
+                  {{ raceResult.secondWins ? copy.finalHeadBothWritten : copy.finalHeadSecondStale }}
                 </span>
               </div>
             </section>
 
             <section class="pi-lab-card">
-              <h4>PI.USAGE 账单（两次均计费）</h4>
+              <h4>{{ copy.billingHeading }}</h4>
               <div class="billing-row">
-                <span class="pi-chip plum">A 摘要调用：1,420 tok</span>
-                <span class="pi-chip plum">B 摘要调用：1,180 tok</span>
-                <span class="pi-chip rose">合计计入 pi.usage：{{ raceResult.totalBilled }} tok</span>
+                <span class="pi-chip plum">{{ copy.billingCallA }}</span>
+                <span class="pi-chip plum">{{ copy.billingCallB }}</span>
+                <span class="pi-chip rose">{{ copy.billingTotalChip(raceResult.totalBilled) }}</span>
               </div>
             </section>
           </div>
@@ -512,7 +510,7 @@ const raceResult = computed(() => {
             class="pi-lab-invariant"
             :class="raceResult.secondWins ? 'tone-teal' : 'tone-rose'"
           >
-            压缩任务之间从不加锁协调；唯一裁决规则就是收件箱的单调 head 规则（新 head ≥ 当前 head 即 placed/done，否则 unanswered: stale）。无论谁成为 stale，两次摘要模型调用都已真实发生并全部计入 pi.usage。
+            {{ copy.raceInvariant }}
           </div>
         </div>
       </TabsPanel>

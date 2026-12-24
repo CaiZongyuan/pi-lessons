@@ -19,22 +19,19 @@ import {
 } from '@ui-sdk/vue/select'
 import { Switch, SwitchThumb } from '@ui-sdk/vue/switch'
 import { Toolbar, ToolbarButton, ToolbarSeparator } from '@ui-sdk/vue/toolbar'
-
-type ArchetypeKey = 'submit' | 'stream' | 'tool-out' | 'tool-done' | 'answer-handoff'
-
-interface CommitArchetype {
-  key: ArchetypeKey
-  label: string
-  storageWrites: string[]
-  chordOps: string[]
-  agentEvents: Array<{ stage: string; text: string; tone: string }>
-}
+import { useLocalizedCopy } from '../../lib/i18n'
+import {
+  ARCHETYPE_ORDER,
+  DURABLE_OBSERVER_COALESCE_COPY,
+  type ArchetypeKey,
+  type DeliveryStatus,
+} from './DurableObserverCoalesceLab.i18n'
 
 interface EmittedFrame {
   seq: number
   archetype: ArchetypeKey
-  title: string
-  delivery: 'delivered' | 'in-flight' | 'buffered' | 'coalesced'
+  coalescedDiscarded?: number
+  delivery: DeliveryStatus
 }
 
 interface QueuedWatchFrame {
@@ -43,96 +40,11 @@ interface QueuedWatchFrame {
   label: string
 }
 
-const ARCHETYPES: readonly CommitArchetype[] = [
-  {
-    key: 'submit',
-    label: '帧 #1 · 用户输入并启动运行',
-    storageWrites: [
-      'entry: pi.user #7 ("Count to 3.")',
-      'submission: #8 status="placed"',
-      'doc.change: pi.live.run = { taskId: 9, inputs: [8] }',
-    ],
-    chordOps: [
-      '["s", ["docs","pi.live","run"], {"taskId":9,"inputs":[8]}]',
-      '["p", ["entries"], 0, 0, [{"kind":"pi.user","id":7}]]',
-    ],
-    agentEvents: [
-      { stage: '2. entries', text: 'message_start → message_end (pi.user #7)', tone: 'blue' },
-      { stage: '5. submissions', text: 'submission (#8 placed)', tone: 'violet' },
-      { stage: '7. beginnings', text: 'run_start → turn_start', tone: 'forest' },
-    ],
-  },
-  {
-    key: 'stream',
-    label: '帧 #6 · 流式部分内容增量',
-    storageWrites: [
-      'doc.change: pi.live.generation.message += thinking_delta + text_start',
-    ],
-    chordOps: [
-      '["a", ["docs","pi.live","generation","message","content",0,"thinking"], "use the tool."]',
-      '["p", ["docs","pi.live","generation","message","content"], 1, 0, [{"type":"text","text":""}]]',
-    ],
-    agentEvents: [
-      { stage: '1. progress', text: 'message_update (changes: text_start, thinking_delta)', tone: 'indigo' },
-    ],
-  },
-  {
-    key: 'tool-out',
-    label: '帧 #10 · 工具输出进度提交',
-    storageWrites: [
-      'doc.change: pi.live.tools[0].output += "2\\n"',
-    ],
-    chordOps: [
-      '["a", ["docs","pi.live","tools",0,"output"], "2\\n"]',
-    ],
-    agentEvents: [
-      { stage: '1. progress', text: 'tool_execution_update ({ output: { append: "2\\n" } })', tone: 'indigo' },
-    ],
-  },
-  {
-    key: 'tool-done',
-    label: '帧 #14 · 工具完成与结果条目（D.8.3）',
-    storageWrites: [
-      'doc.change: pi.live.tools[0] status="done", entry=13, delete output/details',
-      'entry: pi.tool-result #13',
-      'task: #12 terminal · completed',
-    ],
-    chordOps: [
-      '["s", ["docs","pi.live","tools",0,"status"], "done"]',
-      '["s", ["docs","pi.live","tools",0,"entry"], 13]',
-      '["d", ["docs","pi.live","tools",0,"output"]]',
-      '["d", ["docs","pi.live","tools",0,"details"]]',
-      '["p", ["entries"], 3, 0, [{"kind":"pi.tool-result","id":13}]]',
-    ],
-    agentEvents: [
-      { stage: '2. entries', text: 'tool_execution_end → message_start → message_end (#13)', tone: 'teal' },
-    ],
-  },
-  {
-    key: 'answer-handoff',
-    label: '帧 #20 · 回答结束并衔接 followUp 新运行（D.8.5）',
-    storageWrites: [
-      'entry: pi.assistant #21 (回答) + pi.user #22 (followUp)',
-      'submission: #8 done, #13 placed',
-      'doc.change: pi.inbox 排空, pi.usage 更新, pi.live.run → taskId 23',
-    ],
-    chordOps: [
-      '["s", ["docs","pi.live","run"], {"taskId":23,"inputs":[13]}]',
-      '["s", ["docs","pi.inbox","items"], []]',
-      '["s", ["docs","pi.usage","models","faux/faux-1"], 218]',
-      '["p", ["entries"], 4, 0, [entry21, entry22]]',
-    ],
-    agentEvents: [
-      { stage: '2. entries', text: 'message_start/end (#21 回答) + message_start/end (#22 followUp)', tone: 'blue' },
-      { stage: '4. ends', text: 'turn_end → run_end（先结束旧运行）', tone: 'amber' },
-      { stage: '5. submissions', text: 'submission ×2（#8 done, #13 placed）', tone: 'violet' },
-      { stage: '6. documents', text: 'inbox_update → usage_changed', tone: 'teal' },
-      { stage: '7. beginnings', text: 'run_start → turn_start（再启动新运行）', tone: 'forest' },
-    ],
-  },
-]
+const copy = useLocalizedCopy(DURABLE_OBSERVER_COALESCE_COPY)
 
-const selectItems: ListData = ARCHETYPES.map((a) => ({ value: a.key, label: a.label }))
+const selectItems = computed<ListData>(() =>
+  ARCHETYPE_ORDER.map((key) => ({ value: key, label: copy.value.archetypes[key].label })),
+)
 
 const BUFFER_LIMIT = 100
 const slowConsumer = ref(true)
@@ -145,7 +57,7 @@ const coalesceCount = ref(0)
 const selectedArchetype = ref<ArchetypeKey>('answer-handoff')
 
 function setSelectedArchetype(next: string | null) {
-  if (next && ARCHETYPES.some((a) => a.key === next)) {
+  if (next && (ARCHETYPE_ORDER as readonly string[]).includes(next)) {
     selectedArchetype.value = next as ArchetypeKey
   }
 }
@@ -154,7 +66,6 @@ const logEntries = ref<EmittedFrame[]>([
   {
     seq: 1,
     archetype: 'submit',
-    title: ARCHETYPES[0].label,
     delivery: 'in-flight',
   },
 ])
@@ -171,7 +82,6 @@ function resetLab() {
     {
       seq: 1,
       archetype: 'submit',
-      title: ARCHETYPES[0].label,
       delivery: slowConsumer.value ? 'in-flight' : 'delivered',
     },
   ]
@@ -182,15 +92,14 @@ function emitCommits(count: number) {
   for (let i = 0; i < count; i += 1) {
     committedSeq.value += 1
     const seq = committedSeq.value
-    const arch = ARCHETYPES[(seq - 1) % ARCHETYPES.length]
-    latestArchetype = arch.key
+    const archKey = ARCHETYPE_ORDER[(seq - 1) % ARCHETYPE_ORDER.length]
+    latestArchetype = archKey
 
     if (!slowConsumer.value) {
       deliveredCount.value += 1
       logEntries.value.push({
         seq,
-        archetype: arch.key,
-        title: arch.label,
+        archetype: archKey,
         delivery: 'delivered',
       })
       continue
@@ -200,8 +109,7 @@ function emitCommits(count: number) {
       inFlightSeq.value = seq
       logEntries.value.push({
         seq,
-        archetype: arch.key,
-        title: arch.label,
+        archetype: archKey,
         delivery: 'in-flight',
       })
       continue
@@ -223,8 +131,8 @@ function emitCommits(count: number) {
       ]
       logEntries.value.push({
         seq,
-        archetype: arch.key,
-        title: `触发 >100 折叠 → [["r", V${seq}]]（覆盖前 ${discarded} 帧）`,
+        archetype: archKey,
+        coalescedDiscarded: discarded,
         delivery: 'buffered',
       })
     } else {
@@ -235,8 +143,7 @@ function emitCommits(count: number) {
       })
       logEntries.value.push({
         seq,
-        archetype: arch.key,
-        title: arch.label,
+        archetype: archKey,
         delivery: 'buffered',
       })
     }
@@ -281,9 +188,7 @@ function handleSlowToggle(next: boolean) {
   }
 }
 
-const currentArchetype = computed(
-  () => ARCHETYPES.find((a) => a.key === selectedArchetype.value) ?? ARCHETYPES[4],
-)
+const currentArchetype = computed(() => copy.value.archetypes[selectedArchetype.value])
 
 const hasReplacementFrame = computed(() => waitingQueue.value.some((f) => f.replaced))
 
@@ -293,31 +198,42 @@ const bufferMeterState = computed(() => {
   return undefined
 })
 
+const formatBufferMeter = computed(
+  () => (value: number) => copy.value.formatBufferUsage(value, BUFFER_LIMIT),
+)
+
 const previewBufferItems = computed(() => {
   const q = waitingQueue.value
   if (q.length <= 8) return q
   return [
     ...q.slice(0, 3),
-    { seq: -1, replaced: false, label: `… 省略 ${q.length - 6} 帧 …` },
+    { seq: -1, replaced: false, label: copy.value.formatOmittedFrames(q.length - 6) },
     ...q.slice(-3),
   ]
 })
+
+function getLogRowTitle(row: EmittedFrame): string {
+  if (row.coalescedDiscarded !== undefined) {
+    return copy.value.formatCoalescedTitle(row.seq, row.coalescedDiscarded)
+  }
+  return copy.value.archetypes[row.archetype].label
+}
 </script>
 
 <template>
   <div class="pi-lab">
     <div class="pi-lab-controls">
       <div class="control-row">
-        <span class="pi-lab-label">提交发射</span>
-        <Toolbar aria-label="观察器提交发射操作栏">
-          <ToolbarButton data-variant="solid" @click="emitCommits(1)">+1 次提交</ToolbarButton>
-          <ToolbarButton @click="emitCommits(50)">+50 突发提交</ToolbarButton>
-          <ToolbarButton data-variant="danger" @click="emitCommits(101)">+101 突发提交</ToolbarButton>
+        <span class="pi-lab-label">{{ copy.emitSectionLabel }}</span>
+        <Toolbar :aria-label="copy.emitToolbarAria">
+          <ToolbarButton data-variant="solid" @click="emitCommits(1)">{{ copy.emitOne }}</ToolbarButton>
+          <ToolbarButton @click="emitCommits(50)">{{ copy.emitFifty }}</ToolbarButton>
+          <ToolbarButton data-variant="danger" @click="emitCommits(101)">{{ copy.emitHundredOne }}</ToolbarButton>
           <ToolbarSeparator />
           <ToolbarButton :disabled="inFlightSeq === null && waitingQueue.length === 0" @click="consumeOneFrame">
-            消费者完成当前 1 帧
+            {{ copy.consumeOne }}
           </ToolbarButton>
-          <ToolbarButton @click="resetLab">清空观察器实验</ToolbarButton>
+          <ToolbarButton @click="resetLab">{{ copy.resetLab }}</ToolbarButton>
         </Toolbar>
       </div>
 
@@ -326,7 +242,7 @@ const previewBufferItems = computed(() => {
           <Switch :checked="slowConsumer" @checked-change="handleSlowToggle">
             <SwitchThumb />
           </Switch>
-          <span>慢消费者阻塞回调（模拟 listener Promise 未落定）</span>
+          <span>{{ copy.slowConsumerLabel }}</span>
         </label>
 
         <Select
@@ -334,13 +250,13 @@ const previewBufferItems = computed(() => {
           :value="selectedArchetype"
           @value-change="setSelectedArchetype"
         >
-          <SelectLabel>检视提交切面</SelectLabel>
+          <SelectLabel>{{ copy.inspectSelectLabel }}</SelectLabel>
           <SelectTrigger>
             <SelectValue />
           </SelectTrigger>
           <SelectContent>
-            <SelectItem v-for="a in ARCHETYPES" :key="a.key" :value="a.key">
-              {{ a.label }}
+            <SelectItem v-for="key in ARCHETYPE_ORDER" :key="key" :value="key">
+              {{ copy.archetypes[key].label }}
             </SelectItem>
           </SelectContent>
         </Select>
@@ -350,14 +266,14 @@ const previewBufferItems = computed(() => {
     <div class="pi-lab-grid-2">
       <section class="pi-lab-card">
         <div class="card-head">
-          <h4>提交串行队列（COMMIT LANE）</h4>
-          <span class="pi-chip forest">● 始终畅通 · 永不等待监听</span>
+          <h4>{{ copy.commitLaneHeading }}</h4>
+          <span class="pi-chip forest">{{ copy.commitLaneChip }}</span>
         </div>
         <div class="lane-metrics">
-          <span class="pi-chip teal">已落盘提交：seq {{ committedSeq }}</span>
-          <span class="pi-chip blue">消费者已交付：{{ deliveredCount }} 帧</span>
+          <span class="pi-chip teal">{{ copy.formatCommittedSeq(committedSeq) }}</span>
+          <span class="pi-chip blue">{{ copy.formatDeliveredCount(deliveredCount) }}</span>
           <span class="pi-chip" :class="droppedCount > 0 ? 'rose' : 'gray'">
-            折叠跳过中间帧：{{ droppedCount }} 帧（折叠 {{ coalesceCount }} 次）
+            {{ copy.formatCoalescedStats(droppedCount, coalesceCount) }}
           </span>
         </div>
       </section>
@@ -368,10 +284,10 @@ const previewBufferItems = computed(() => {
           :min="0"
           :max="BUFFER_LIMIT"
           :data-state="bufferMeterState"
-          :format="() => `${waitingQueue.length} / ${BUFFER_LIMIT} 帧`"
+          :format="formatBufferMeter"
         >
           <div class="meter-head">
-            <MeterLabel>watch() 未交付帧缓冲（上限 100 帧）</MeterLabel>
+            <MeterLabel>{{ copy.bufferMeterLabel }}</MeterLabel>
             <MeterValue />
           </div>
           <MeterTrack>
@@ -381,9 +297,9 @@ const previewBufferItems = computed(() => {
 
         <div class="buffer-strip">
           <span v-if="inFlightSeq !== null" class="pi-chip indigo">
-            在途交付 seq {{ inFlightSeq }}（永不替换）
+            {{ copy.formatInFlightChip(inFlightSeq) }}
           </span>
-          <span v-else class="pi-chip gray">无在途回调</span>
+          <span v-else class="pi-chip gray">{{ copy.noInFlightChip }}</span>
 
           <span
             v-for="(item, idx) in previewBufferItems"
@@ -399,27 +315,27 @@ const previewBufferItems = computed(() => {
 
     <section class="pi-lab-card">
       <div class="card-head">
-        <h4>单次提交三视角对照（D.8.3 / D.8.5 · {{ currentArchetype.label }}）</h4>
-        <span class="pi-chip indigo">固定批序：progress → entries → ends → submissions → docs → beginnings</span>
+        <h4>{{ copy.formatThreeViewsHeading(currentArchetype.label) }}</h4>
+        <span class="pi-chip indigo">{{ copy.fixedBatchOrderChip }}</span>
       </div>
 
       <div class="pi-lab-grid-3">
         <div class="col-pane">
-          <span class="pi-lab-label">1. 存储写入 StorageWrite[]</span>
+          <span class="pi-lab-label">{{ copy.colStorageWrites }}</span>
           <ul class="mini-list">
             <li v-for="w in currentArchetype.storageWrites" :key="w" class="mono-item">{{ w }}</li>
           </ul>
         </div>
 
         <div class="col-pane">
-          <span class="pi-lab-label">2. Chord 视图操作（先文档，后条目）</span>
+          <span class="pi-lab-label">{{ copy.colChordOps }}</span>
           <ul class="mini-list">
             <li v-for="op in currentArchetype.chordOps" :key="op" class="mono-item">{{ op }}</li>
           </ul>
         </div>
 
         <div class="col-pane">
-          <span class="pi-lab-label">3. watchEvents() 固定批序</span>
+          <span class="pi-lab-label">{{ copy.colWatchEvents }}</span>
           <div class="event-stack">
             <div v-for="ev in currentArchetype.agentEvents" :key="`${ev.stage}-${ev.text}`" class="ev-row">
               <span class="pi-chip" :class="ev.tone">{{ ev.stage }}</span>
@@ -432,12 +348,12 @@ const previewBufferItems = computed(() => {
 
     <section class="pi-lab-card">
       <div class="card-head">
-        <h4>提交与帧交付实时流水（最近 {{ logEntries.length }} 条 · 自动贴底）</h4>
-        <span class="pi-chip gray">超过 100 帧后缓冲坍缩为 [["r", newest]]</span>
+        <h4>{{ copy.formatLogHeading(logEntries.length) }}</h4>
+        <span class="pi-chip gray">{{ copy.logCollapseChip }}</span>
       </div>
 
       <ScrollArea class="log-scroll" stick-to-end type="auto">
-        <ScrollAreaViewport role="region" aria-label="观察器提交与折叠流水日志">
+        <ScrollAreaViewport role="region" :aria-label="copy.logRegionAria">
           <ScrollAreaContent>
             <div class="log-list">
               <div
@@ -447,7 +363,7 @@ const previewBufferItems = computed(() => {
                 :class="`delivery-${row.delivery}`"
               >
                 <span class="mono-seq">seq {{ row.seq }}</span>
-                <span class="log-title">{{ row.title }}</span>
+                <span class="log-title">{{ getLogRowTitle(row) }}</span>
                 <span
                   class="pi-chip"
                   :class="
@@ -460,15 +376,7 @@ const previewBufferItems = computed(() => {
                           : 'rose'
                   "
                 >
-                  {{
-                    row.delivery === 'delivered'
-                      ? '已交付'
-                      : row.delivery === 'in-flight'
-                        ? '在途回调中'
-                        : row.delivery === 'buffered'
-                          ? '缓冲排队'
-                          : '已折叠跳过'
-                  }}
+                  {{ copy.deliveryStatus[row.delivery] }}
                 </span>
               </div>
             </div>
@@ -485,10 +393,10 @@ const previewBufferItems = computed(() => {
       :class="coalesceCount > 0 ? 'tone-rose' : 'tone-teal'"
     >
       <template v-if="coalesceCount > 0">
-        缓冲区已溢过 100 帧并触发折叠（共跳过 {{ droppedCount }} 个中间帧）：等待队列坍缩为单帧 [["r", V{{ committedSeq }}]]，但提交串行队列全程未受任何阻塞。这证明 watch() 是最终状态镜像，绝不是逐次落盘的审计日志！
+        {{ copy.formatInvariantCoalesced(droppedCount, committedSeq) }}
       </template>
       <template v-else>
-        watch() 最多缓存 100 个未交付帧且永不阻塞提交；正在交付的在途帧永不被替换。尝试开启慢消费者并点击「+101 突发提交」，观察缓冲区坍缩为 [["r", newest]]。
+        {{ copy.invariantIdle }}
       </template>
     </div>
   </div>

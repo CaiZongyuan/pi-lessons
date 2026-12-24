@@ -50,7 +50,7 @@ Stage 0–2 · Pi Agent             Stage 3–4 · Pi Durable + pi-env       Sta
 ## Highlights & Interactive Architecture
 
 - **28 Pedagogical Interactive Labs (`@ui-sdk/vue` + `motion-v` + `gsap`)**: Manipulate real invariants—inject `SIGKILL` mid-deploy, test `Rule (c)` vs `here: true` permission ticks, watch Chord `K=2` state-before-result bypass flushes, or simulate Code Mode durable approval parking.
-- **Multi-Language Reading Experience**: Default **English (`/`)**, complete full-manual **Simplified Chinese (`/zh-CN/`)**, plus **Japanese (`/ja/`)** and **Korean (`/ko/`)** Zero-to-Hero editions—switchable anytime from the top bar.
+- **Full 4-Language Reading & Interactive Experience**: Complete chapters across **English (`/`)**, **Simplified Chinese (`/zh-CN/`)**, **Japanese (`/ja/`)**, and **Korean (`/ko/`)**, with all **28 interactive labs**, `ManualFigure` diagrams, shared `docs/snippets/` code imports, language-agnostic semantic containers (`::: takeaway`, `::: footgun`, `::: rule`), and a smart cross-locale switcher that maps directly to matching chapters with zero 404s.
 - **Wide Ivory-Paper Layout & Independent Collapsible Sidebars**: Independently fold the left book directory (`Hide Menu`) and right outline (`Hide Outline`) with `localStorage` persistence, adaptive zero-scrollbar tables (`ResizeObserver`), and collapsed-by-default source citations.
 - **WebMCP Agent-Ready**: Exposes structured `snapshot` / `query` / `act` tools via `document.modelContext` alongside a built-in **Agent View** inspector drawer and `Ctrl/⌘ + K` cross-book command search.
 - **Lightweight Lazy Vector Pipeline**: Vector figures split into per-figure lazy JSON payloads (`docs/public/figure-data/`), with zero legacy raster scan bloat.

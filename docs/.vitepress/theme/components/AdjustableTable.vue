@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, nextTick, onBeforeUnmount, onMounted, ref, useId } from 'vue'
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, useId, watch } from 'vue'
 import { useRoute } from 'vitepress'
 import { Button } from '@ui-sdk/vue/button'
 import { Toggle } from '@ui-sdk/vue/toggle'
@@ -18,7 +18,7 @@ const announcement = ref('')
 const uid = useId()
 const route = useRoute()
 const tableId = `table-${uid.replace(/[^\w-]/g, '')}`
-const label = ref(props.title || '数据表')
+const label = computed(() => props.title || t.value.tableDefaultTitle)
 
 let table: HTMLTableElement | null = null
 let weights: number[] = []
@@ -26,6 +26,7 @@ let widths: number[] = []
 let defaults: number[] = []
 let cols: HTMLTableColElement[] = []
 let handles: HTMLElement[] = []
+let columnNames: string[] = []
 let userCustomized = false
 let cleanup: (() => void) | undefined
 let activeStop: (() => void) | undefined
@@ -73,6 +74,18 @@ function apply() {
   })
 }
 
+function syncHandleLabels() {
+  if (table) table.setAttribute('aria-label', label.value)
+  handles.forEach((handle, i) => {
+    const name = columnNames[i] || `${t.value.tableColumnPrefix}${i + 1}${t.value.tableColumnSuffix}`
+    handle.setAttribute(
+      'aria-label',
+      `${t.value.tableResizeAriaPrefix}${name}${t.value.tableResizeAriaSuffix}`,
+    )
+    handle.title = t.value.tableResizeHint
+  })
+}
+
 function refitToContainer() {
   if (!table || weights.length === 0) return
   const available = Math.floor(scrollEl.value?.clientWidth || root.value?.clientWidth || 720)
@@ -88,7 +101,7 @@ function setWidth(i: number, value: number, persist = true) {
   userCustomized = true
   widths[i] = Math.max(88, Math.min(1200, Math.round(value)))
   apply()
-  announcement.value = `第 ${i + 1} 列宽度 ${widths[i]} 像素`
+  announcement.value = `${t.value.tableAnnounceWidthPrefix}${i + 1}${t.value.tableAnnounceWidthMid}${widths[i]}${t.value.tableAnnounceWidthSuffix}`
   if (persist) save()
 }
 
@@ -98,14 +111,18 @@ function reset() {
     localStorage.removeItem(key.value)
   } catch {}
   refitToContainer()
-  announcement.value = '已重置为自适应列宽'
+  announcement.value = t.value.tableAnnounceReset
 }
 
 function onWideChange(next: boolean) {
   wide.value = next
-  announcement.value = next ? '表格已拓展至宽视图' : '表格已恢复常规视图'
+  announcement.value = next ? t.value.tableAnnounceExpanded : t.value.tableAnnounceRestored
   void nextTick(() => refitToContainer())
 }
+
+watch(t, () => {
+  syncHandleLabels()
+})
 
 onMounted(() => {
   table = root.value?.querySelector('table') || null
@@ -142,20 +159,26 @@ onMounted(() => {
   table.prepend(group)
   const controller = new AbortController()
   cleanup = () => controller.abort()
+  columnNames = []
   Array.from(head.cells).forEach((cell, i) => {
     cell.setAttribute('scope', 'col')
     cell.classList.add('resizable-heading')
-    const name = (cell.textContent || `第${i + 1}列`).trim()
+    const name = (cell.textContent || '').trim()
+    columnNames.push(name)
+    const fallbackName = name || `${t.value.tableColumnPrefix}${i + 1}${t.value.tableColumnSuffix}`
     const handle = document.createElement('button')
     handle.type = 'button'
     handle.className = 'column-resizer'
     handle.setAttribute('role', 'separator')
     handle.setAttribute('aria-orientation', 'vertical')
-    handle.setAttribute('aria-label', `调整“${name}”列宽`)
+    handle.setAttribute(
+      'aria-label',
+      `${t.value.tableResizeAriaPrefix}${fallbackName}${t.value.tableResizeAriaSuffix}`,
+    )
     handle.setAttribute('aria-valuemin', '88')
     handle.setAttribute('aria-valuemax', '1200')
     handle.setAttribute('aria-controls', tableId)
-    handle.title = '拖动调整列宽；方向键微调；Home/End 最窄/最宽'
+    handle.title = t.value.tableResizeHint
     cell.append(handle)
     handles.push(handle)
     handle.addEventListener(
@@ -227,7 +250,7 @@ onBeforeUnmount(() => {
       <span>
         {{ label }}<small v-if="rowCount"> · {{ rowCount }} {{ t.tableRowsUnit }}</small>
       </span>
-      <Toolbar class="table-actions" :aria-label="`${label} controls`">
+      <Toolbar class="table-actions" :aria-label="`${label} ${t.tableControlsAria}`">
         <ToolbarButton @click="reset">{{ t.tableReset }}</ToolbarButton>
         <Toggle
           :pressed="wide"

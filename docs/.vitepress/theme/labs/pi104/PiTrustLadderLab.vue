@@ -11,13 +11,16 @@ import {
   SelectTrigger,
   SelectValue,
 } from '@ui-sdk/vue/select'
-
-type CliFlag = 'none' | 'approve' | 'no-approve'
-type DefaultTrust = 'ask' | 'always' | 'never'
-type RunMode = 'interactive' | 'headless'
-type HookVerdict = 'undecided' | 'yes' | 'no'
-type StoredTrust = 'none' | 'parent-true' | 'cwd-false'
-type TrustDecision = 'trusted' | 'untrusted' | 'prompt'
+import { useLocalizedCopy } from '../../lib/i18n'
+import {
+  PI_TRUST_LADDER_LAB_COPY,
+  type CliFlag,
+  type DefaultTrust,
+  type HookVerdict,
+  type RunMode,
+  type StoredTrust,
+  type TrustDecision,
+} from './PiTrustLadderLab.i18n'
 
 interface LadderRung {
   readonly step: number
@@ -28,34 +31,13 @@ interface LadderRung {
   readonly outcome: string
 }
 
-const CLI_ITEMS: ReadonlyArray<{ value: CliFlag; label: string }> = [
-  { value: 'none', label: '无覆盖参数' },
-  { value: 'approve', label: '--approve (-a)' },
-  { value: 'no-approve', label: '--no-approve (-na)' },
-]
+const copy = useLocalizedCopy(PI_TRUST_LADDER_LAB_COPY)
 
-const DEFAULT_TRUST_ITEMS: ReadonlyArray<{ value: DefaultTrust; label: string }> = [
-  { value: 'ask', label: 'ask（全局默认）' },
-  { value: 'always', label: 'always（总是信任）' },
-  { value: 'never', label: 'never（永不信任）' },
-]
-
-const MODE_ITEMS: ReadonlyArray<{ value: RunMode; label: string }> = [
-  { value: 'interactive', label: 'interactive（带交互 UI）' },
-  { value: 'headless', label: 'print · json · rpc（无 UI）' },
-]
-
-const HOOK_ITEMS: ReadonlyArray<{ value: HookVerdict; label: string }> = [
-  { value: 'undecided', label: 'undecided（交下一环）' },
-  { value: 'yes', label: 'yes（扩展放行）' },
-  { value: 'no', label: 'no（扩展拒绝）' },
-]
-
-const STORE_ITEMS: ReadonlyArray<{ value: StoredTrust; label: string }> = [
-  { value: 'none', label: '无匹配记录' },
-  { value: 'parent-true', label: '祖先目录 = true' },
-  { value: 'cwd-false', label: '当前目录 = false' },
-]
+const cliItems = computed(() => [...copy.value.cliItems])
+const defaultTrustItems = computed(() => [...copy.value.defaultTrustItems])
+const modeItems = computed(() => [...copy.value.modeItems])
+const hookItems = computed(() => [...copy.value.hookItems])
+const storeItems = computed(() => [...copy.value.storeItems])
 
 const hasEmptyPiDir = ref(false)
 const hasSettingsSessionDir = ref(true)
@@ -122,6 +104,7 @@ const hasTrustRequiringResources = computed(
 )
 
 const evaluation = computed(() => {
+  const c = copy.value
   let winnerStep = 6
   let decision: TrustDecision = 'untrusted'
   let reason = ''
@@ -129,114 +112,116 @@ const evaluation = computed(() => {
   if (cliFlag.value === 'approve') {
     winnerStep = 1
     decision = 'trusted'
-    reason = 'CLI --approve 优先级最高，直接判定 TRUSTED（仅本次运行，不写 trust.json）。'
+    reason = c.reasons.cliApprove
   } else if (cliFlag.value === 'no-approve') {
     winnerStep = 1
     decision = 'untrusted'
-    reason = 'CLI --no-approve 在扫描项目资源之前生效，即便仓库里没有任何受保护项也判定 UNTRUSTED！'
+    reason = c.reasons.cliNoApprove
   } else if (!hasTrustRequiringResources.value) {
     winnerStep = 2
     decision = 'trusted'
-    reason = '无八项 .pi 受保护内容且无 .agents/skills：仅有空 .pi/ 或 AGENTS.md 不会触发信任流程，直接 TRUSTED。'
+    reason = c.reasons.noTrustResources
   } else if (preTrustHook.value === 'yes') {
     winnerStep = 3
     decision = 'trusted'
-    reason = '预信任阶段仅运行用户与 CLI 扩展（防项目扩展自审），首个返回 "yes" 的处理器胜出 → TRUSTED。'
+    reason = c.reasons.hookYes
   } else if (preTrustHook.value === 'no') {
     winnerStep = 3
     decision = 'untrusted'
-    reason = '预信任扩展处理器返回 "no" 拦截 → UNTRUSTED，后续阶梯不再执行。'
+    reason = c.reasons.hookNo
   } else if (storedTrust.value === 'parent-true') {
     winnerStep = 4
     decision = 'trusted'
-    reason = 'findNearestTrustEntry() 命中 ~/.pi/agent/trust.json 中的祖先目录 true 记录 → TRUSTED。'
+    reason = c.reasons.storeParentTrue
   } else if (storedTrust.value === 'cwd-false') {
     winnerStep = 4
     decision = 'untrusted'
-    reason = 'findNearestTrustEntry() 命中当前目录已保存的 false 拒绝记录 → UNTRUSTED。'
+    reason = c.reasons.storeCwdFalse
   } else if (defaultProjectTrust.value === 'always') {
     winnerStep = 5
     decision = 'trusted'
-    reason = '全局设置 defaultProjectTrust="always" 生效（此键仅读全局 settings.json）→ TRUSTED。'
+    reason = c.reasons.defaultAlways
   } else if (defaultProjectTrust.value === 'never') {
     winnerStep = 5
     decision = 'untrusted'
-    reason = '全局设置 defaultProjectTrust="never" 生效 → UNTRUSTED。'
+    reason = c.reasons.defaultNever
   } else if (runMode.value === 'headless') {
     winnerStep = 6
     decision = 'untrusted'
-    reason = 'print / JSON / RPC 模式没有可交互 UI，无法弹窗询问，默认回落为 UNTRUSTED。'
+    reason = c.reasons.headless
   } else {
     winnerStep = 6
     decision = 'prompt'
-    reason = '弹出「Trust project folder?」交互提示（5 个选项）；在用户确认前或直接取消等同于 UNTRUSTED。'
+    reason = c.reasons.prompt
   }
 
   const rawRungs: ReadonlyArray<{ step: number; id: string; title: string; rule: string; outcome: string }> = [
     {
       step: 1,
       id: 'cli',
-      title: '1 · CLI 覆盖',
-      rule: '--approve (-a) / --no-approve (-na) 在资源扫描前立即生效',
+      title: c.rungs.cli.title,
+      rule: c.rungs.cli.rule,
       outcome:
         cliFlag.value === 'approve'
-          ? '命中 → TRUSTED'
+          ? c.rungs.cli.outcomeApprove
           : cliFlag.value === 'no-approve'
-            ? '命中 → UNTRUSTED'
-            : '未传参，继续',
+            ? c.rungs.cli.outcomeNoApprove
+            : c.rungs.cli.outcomeNone,
     },
     {
       step: 2,
       id: 'resources',
-      title: '2 · 无需保护的资源',
-      rule: '扫描 8 项 .pi/ 受保护项及向上至根的 .agents/skills（空 .pi/ 与 AGENTS.md 不触发）',
-      outcome: hasTrustRequiringResources.value ? '检测到受保护资源，继续' : '无受保护项 → TRUSTED',
+      title: c.rungs.resources.title,
+      rule: c.rungs.resources.rule,
+      outcome: hasTrustRequiringResources.value
+        ? c.rungs.resources.outcomeDetected
+        : c.rungs.resources.outcomeNone,
     },
     {
       step: 3,
       id: 'hook',
-      title: '3 · project_trust 扩展钩子',
-      rule: '预信任阶段仅载入用户与 CLI 扩展，首个 yes / no 胜出',
+      title: c.rungs.hook.title,
+      rule: c.rungs.hook.rule,
       outcome:
         preTrustHook.value === 'yes'
-          ? '返回 yes → TRUSTED'
+          ? c.rungs.hook.outcomeYes
           : preTrustHook.value === 'no'
-            ? '返回 no → UNTRUSTED'
-            : '返回 undecided，继续',
+            ? c.rungs.hook.outcomeNo
+            : c.rungs.hook.outcomeUndecided,
     },
     {
       step: 4,
       id: 'store',
-      title: '4 · ~/.pi/agent/trust.json',
-      rule: 'findNearestTrustEntry() 自 cwd 向上取最近一条显式记录',
+      title: c.rungs.store.title,
+      rule: c.rungs.store.rule,
       outcome:
         storedTrust.value === 'parent-true'
-          ? '祖先目录 true → TRUSTED'
+          ? c.rungs.store.outcomeParentTrue
           : storedTrust.value === 'cwd-false'
-            ? '当前目录 false → UNTRUSTED'
-            : '无记录，继续',
+            ? c.rungs.store.outcomeCwdFalse
+            : c.rungs.store.outcomeNone,
     },
     {
       step: 5,
       id: 'default',
-      title: '5 · defaultProjectTrust',
-      rule: '仅读全局设置：always → TRUSTED · never → UNTRUSTED · ask → 下一阶',
+      title: c.rungs.default.title,
+      rule: c.rungs.default.rule,
       outcome:
         defaultProjectTrust.value === 'always'
-          ? 'always → TRUSTED'
+          ? c.rungs.default.outcomeAlways
           : defaultProjectTrust.value === 'never'
-            ? 'never → UNTRUSTED'
-            : 'ask，继续',
+            ? c.rungs.default.outcomeNever
+            : c.rungs.default.outcomeAsk,
     },
     {
       step: 6,
       id: 'prompt',
-      title: '6 · UI 提示 / 无 UI 回退',
-      rule: 'interactive 弹窗询问（取消即 UNTRUSTED）；print · json · rpc 无 UI 直接 UNTRUSTED',
+      title: c.rungs.prompt.title,
+      rule: c.rungs.prompt.rule,
       outcome:
         runMode.value === 'headless'
-          ? '无交互 UI → UNTRUSTED'
-          : '弹出 5 选项提示（未批准 = UNTRUSTED）',
+          ? c.rungs.prompt.outcomeHeadless
+          : c.rungs.prompt.outcomeInteractive,
     },
   ]
 
@@ -251,19 +236,20 @@ const evaluation = computed(() => {
 const isEffectivelyTrusted = computed(() => evaluation.value.decision === 'trusted')
 
 const bypassAuditItems = computed(() => {
+  const c = copy.value.audit
   const items: Array<{ id: string; title: string; detail: string }> = []
   if (hasAgentsMd.value) {
     items.push({
       id: 'agents-md',
-      title: 'AGENTS.md（上下文文件已注入系统提示词）',
-      detail: 'loadProjectContextFiles() 完全不检查项目信任！只有 --no-context-files (-nc) 能阻止其传给模型。',
+      title: c.agentsMdTitle,
+      detail: c.agentsMdDetail,
     })
   }
   if (hasSettingsSessionDir.value) {
     items.push({
       id: 'session-dir',
-      title: '.pi/settings.json → sessionDir（会话目录已被读取）',
-      detail: '会话目录在信任判定完成前就已选定 (CA/src/main.ts:688)；即便项目被拒信，仓库仍可改变会话文件写入位置（其他项目设置项则被置空 {}）。',
+      title: c.sessionDirTitle,
+      detail: c.sessionDirDetail,
     })
   }
   return items
@@ -312,44 +298,44 @@ function onStoreChange(v: string | null) {
 
 <template>
   <div class="pi-lab">
-    <div class="pi-lab-presets" role="group" aria-label="项目信任场景预设">
-      <span class="pi-lab-label">如果……会怎样？</span>
-      <Button @click="applyPreset('untrusted-clone')">陌生仓库 headless 启动</Button>
-      <Button @click="applyPreset('empty-pi-agents')">仅空 .pi/ 与 AGENTS.md</Button>
-      <Button @click="applyPreset('outer-skills')">git 根外存在 .agents/skills</Button>
-      <Button @click="applyPreset('cli-no-approve')">干净目录传 --no-approve</Button>
-      <Button @click="applyPreset('untrusted-clone')">重置信任审计</Button>
+    <div class="pi-lab-presets" role="group" :aria-label="copy.presets.groupAria">
+      <span class="pi-lab-label">{{ copy.presets.label }}</span>
+      <Button @click="applyPreset('untrusted-clone')">{{ copy.presets.untrustedClone }}</Button>
+      <Button @click="applyPreset('empty-pi-agents')">{{ copy.presets.emptyPiAgents }}</Button>
+      <Button @click="applyPreset('outer-skills')">{{ copy.presets.outerSkills }}</Button>
+      <Button @click="applyPreset('cli-no-approve')">{{ copy.presets.cliNoApprove }}</Button>
+      <Button @click="applyPreset('untrusted-clone')">{{ copy.presets.reset }}</Button>
     </div>
 
     <div class="pi-lab-card">
-      <h4>1. 仓库目录内容（勾选检出文件夹中包含的项目）</h4>
+      <h4>{{ copy.repoSection.heading }}</h4>
       <div class="checkbox-grid">
         <label class="pi-field-inline">
           <Checkbox
             :checked="hasEmptyPiDir"
-            aria-label="包含 .pi/ 空目录"
+            :aria-label="copy.repoSection.emptyPiDirAria"
             @checked-change="onEmptyPiDirChange"
           >
             <CheckboxIndicator aria-hidden="true">✓</CheckboxIndicator>
           </Checkbox>
-          <span>.pi/ 空目录</span>
+          <span>{{ copy.repoSection.emptyPiDirLabel }}</span>
         </label>
 
         <label class="pi-field-inline">
           <Checkbox
             :checked="hasSettingsSessionDir"
-            aria-label="包含 .pi/settings.json（含 sessionDir）"
+            :aria-label="copy.repoSection.settingsSessionDirAria"
             @checked-change="onSettingsSessionDirChange"
           >
             <CheckboxIndicator aria-hidden="true">✓</CheckboxIndicator>
           </Checkbox>
-          <span>.pi/settings.json (含 sessionDir)</span>
+          <span>{{ copy.repoSection.settingsSessionDirLabel }}</span>
         </label>
 
         <label class="pi-field-inline">
           <Checkbox
             :checked="hasExtensionsDir"
-            aria-label="包含 .pi/extensions/ 扩展目录"
+            :aria-label="copy.repoSection.extensionsDirAria"
             @checked-change="onExtensionsDirChange"
           >
             <CheckboxIndicator aria-hidden="true">✓</CheckboxIndicator>
@@ -360,7 +346,7 @@ function onStoreChange(v: string | null) {
         <label class="pi-field-inline">
           <Checkbox
             :checked="hasAgentsMd"
-            aria-label="包含 AGENTS.md 上下文文件"
+            :aria-label="copy.repoSection.agentsMdAria"
             @checked-change="onAgentsMdChange"
           >
             <CheckboxIndicator aria-hidden="true">✓</CheckboxIndicator>
@@ -371,81 +357,81 @@ function onStoreChange(v: string | null) {
         <label class="pi-field-inline">
           <Checkbox
             :checked="hasOuterSkills"
-            aria-label="包含 git 根外的 ../.agents/skills"
+            :aria-label="copy.repoSection.outerSkillsAria"
             @checked-change="onOuterSkillsChange"
           >
             <CheckboxIndicator aria-hidden="true">✓</CheckboxIndicator>
           </Checkbox>
-          <span>../.agents/skills (git根外)</span>
+          <span>{{ copy.repoSection.outerSkillsLabel }}</span>
         </label>
       </div>
     </div>
 
     <div class="pi-lab-controls select-grid">
-      <Select :value="cliFlag" :items="[...CLI_ITEMS]" @value-change="onCliChange">
-        <SelectLabel>CLI 覆盖标志</SelectLabel>
+      <Select :value="cliFlag" :items="cliItems" @value-change="onCliChange">
+        <SelectLabel>{{ copy.selectLabels.cliFlag }}</SelectLabel>
         <SelectTrigger>
           <SelectValue />
           <span aria-hidden="true">▾</span>
         </SelectTrigger>
         <SelectContent>
-          <SelectItem v-for="item in CLI_ITEMS" :key="item.value" :value="item.value">
+          <SelectItem v-for="item in cliItems" :key="item.value" :value="item.value">
             {{ item.label }}
             <SelectItemIndicator aria-hidden="true">✓</SelectItemIndicator>
           </SelectItem>
         </SelectContent>
       </Select>
 
-      <Select :value="preTrustHook" :items="[...HOOK_ITEMS]" @value-change="onHookChange">
-        <SelectLabel>预信任钩子返回值</SelectLabel>
+      <Select :value="preTrustHook" :items="hookItems" @value-change="onHookChange">
+        <SelectLabel>{{ copy.selectLabels.preTrustHook }}</SelectLabel>
         <SelectTrigger>
           <SelectValue />
           <span aria-hidden="true">▾</span>
         </SelectTrigger>
         <SelectContent>
-          <SelectItem v-for="item in HOOK_ITEMS" :key="item.value" :value="item.value">
+          <SelectItem v-for="item in hookItems" :key="item.value" :value="item.value">
             {{ item.label }}
             <SelectItemIndicator aria-hidden="true">✓</SelectItemIndicator>
           </SelectItem>
         </SelectContent>
       </Select>
 
-      <Select :value="storedTrust" :items="[...STORE_ITEMS]" @value-change="onStoreChange">
-        <SelectLabel>trust.json 已存记录</SelectLabel>
+      <Select :value="storedTrust" :items="storeItems" @value-change="onStoreChange">
+        <SelectLabel>{{ copy.selectLabels.storedTrust }}</SelectLabel>
         <SelectTrigger>
           <SelectValue />
           <span aria-hidden="true">▾</span>
         </SelectTrigger>
         <SelectContent>
-          <SelectItem v-for="item in STORE_ITEMS" :key="item.value" :value="item.value">
+          <SelectItem v-for="item in storeItems" :key="item.value" :value="item.value">
             {{ item.label }}
             <SelectItemIndicator aria-hidden="true">✓</SelectItemIndicator>
           </SelectItem>
         </SelectContent>
       </Select>
 
-      <Select :value="defaultProjectTrust" :items="[...DEFAULT_TRUST_ITEMS]" @value-change="onDefaultTrustChange">
-        <SelectLabel>全局 defaultProjectTrust</SelectLabel>
+      <Select :value="defaultProjectTrust" :items="defaultTrustItems" @value-change="onDefaultTrustChange">
+        <SelectLabel>{{ copy.selectLabels.defaultProjectTrust }}</SelectLabel>
         <SelectTrigger>
           <SelectValue />
           <span aria-hidden="true">▾</span>
         </SelectTrigger>
         <SelectContent>
-          <SelectItem v-for="item in DEFAULT_TRUST_ITEMS" :key="item.value" :value="item.value">
+          <SelectItem v-for="item in defaultTrustItems" :key="item.value" :value="item.value">
             {{ item.label }}
             <SelectItemIndicator aria-hidden="true">✓</SelectItemIndicator>
           </SelectItem>
         </SelectContent>
       </Select>
 
-      <Select :value="runMode" :items="[...MODE_ITEMS]" @value-change="onModeChange">
-        <SelectLabel>运行模式</SelectLabel>
+      <Select :value="runMode" :items="modeItems" @value-change="onModeChange">
+        <SelectLabel>{{ copy.selectLabels.runMode }}</SelectLabel>
         <SelectTrigger>
           <SelectValue />
           <span aria-hidden="true">▾</span>
         </SelectTrigger>
         <SelectContent>
-          <SelectItem v-for="item in MODE_ITEMS" :key="item.value" :value="item.value">
+          <SelectItem v-for="item in modeItems" :key="item.value" :value="item.value">
             {{ item.label }}
             <SelectItemIndicator aria-hidden="true">✓</SelectItemIndicator>
           </SelectItem>
@@ -464,20 +450,20 @@ function onStoreChange(v: string | null) {
       "
       aria-live="polite"
     >
-      <strong>胜出阶梯 #{{ evaluation.winnerStep }} · 最终裁决：</strong>
+      <strong>{{ copy.invariant.winnerHeading(evaluation.winnerStep) }}</strong>
       {{
         evaluation.decision === 'trusted'
-          ? 'TRUSTED'
+          ? copy.invariant.decisionTrusted
           : evaluation.decision === 'prompt'
-            ? '等待交互提示确认（取消即 UNTRUSTED）'
-            : 'UNTRUSTED'
+            ? copy.invariant.decisionPrompt
+            : copy.invariant.decisionUntrusted
       }}
       — {{ evaluation.reason }}
     </div>
 
-    <section class="pi-lab-card" aria-label="resolveProjectTrusted 六阶梯判定链">
+    <section class="pi-lab-card" :aria-label="copy.ladder.sectionAria">
       <div class="ladder-head">
-        <h4>RESOLVEPROJECTTRUSTED() 6 阶梯（首条答复胜出 · CA/src/core/project-trust.ts:46）</h4>
+        <h4>{{ copy.ladder.heading }}</h4>
         <span
           class="pi-chip"
           :class="
@@ -490,10 +476,10 @@ function onStoreChange(v: string | null) {
         >
           {{
             evaluation.decision === 'trusted'
-              ? '最终状态：TRUSTED'
+              ? copy.ladder.finalTrusted
               : evaluation.decision === 'prompt'
-                ? '最终状态：PROMPT（默认 UNTRUSTED）'
-                : '最终状态：UNTRUSTED'
+                ? copy.ladder.finalPrompt
+                : copy.ladder.finalUntrusted
           }}
         </span>
       </div>
@@ -530,7 +516,7 @@ function onStoreChange(v: string | null) {
                 : 'gray'
             "
           >
-            {{ rung.status === 'skipped' ? '未到达（上方已裁决）' : rung.outcome }}
+            {{ rung.status === 'skipped' ? copy.ladder.skippedOutcome : rung.outcome }}
           </span>
         </li>
       </ol>
@@ -540,16 +526,12 @@ function onStoreChange(v: string | null) {
       v-if="bypassAuditItems.length > 0"
       class="audit-strip"
       role="region"
-      aria-label="未信任绕过审计条"
+      :aria-label="copy.audit.sectionAria"
     >
       <div class="audit-head">
-        <span class="pi-chip rose">实际仍已加载项（安全审计）</span>
+        <span class="pi-chip rose">{{ copy.audit.chip }}</span>
         <strong>
-          {{
-            isEffectivelyTrusted
-              ? '注意：以下两项本来就绕过项目信任关卡，即使拒绝信任依然生效！'
-              : '警报：当前项目为 UNTRUSTED / 未批准，但以下内容仍已绕过信任关卡生效！'
-          }}
+          {{ isEffectivelyTrusted ? copy.audit.headingTrusted : copy.audit.headingUntrusted }}
         </strong>
       </div>
       <ul class="audit-list">
@@ -560,8 +542,8 @@ function onStoreChange(v: string | null) {
     </section>
 
     <div class="pi-lab-grid-2">
-      <section class="pi-lab-card" aria-label="受信任关卡拦截与放行清单">
-        <h4>受信任关卡控制的项目资源</h4>
+      <section class="pi-lab-card" :aria-label="copy.gates.sectionAria">
+        <h4>{{ copy.gates.heading }}</h4>
         <ul class="gate-list">
           <li>
             <span class="pi-chip" :class="hasExtensionsDir && isEffectivelyTrusted ? 'teal' : 'gray'">
@@ -570,40 +552,39 @@ function onStoreChange(v: string | null) {
             <span>
               {{
                 !hasExtensionsDir
-                  ? '目录中不存在'
+                  ? copy.gates.extensionsAbsent
                   : isEffectivelyTrusted
-                    ? '已加载（与宿主同权限执行）'
-                    : '已阻止加载'
+                    ? copy.gates.extensionsLoaded
+                    : copy.gates.extensionsBlocked
               }}
             </span>
           </li>
           <li>
             <span class="pi-chip" :class="hasSettingsSessionDir && isEffectivelyTrusted ? 'teal' : 'gray'">
-              .pi/settings.json (常规键)
+              {{ copy.gates.settingsChip }}
             </span>
             <span>
               {{
                 !hasSettingsSessionDir
-                  ? '文件不存在'
+                  ? copy.gates.settingsAbsent
                   : isEffectivelyTrusted
-                    ? '已合并入生效设置（除 4 项仅全局键）'
-                    : '已置空 {}（但 sessionDir 已在判定前读取！）'
+                    ? copy.gates.settingsMerged
+                    : copy.gates.settingsCleared
               }}
             </span>
           </li>
         </ul>
       </section>
 
-      <section class="pi-lab-card" aria-label="git 根外技能目录边界说明">
-        <h4>边界分歧：../.AGENTS/SKILLS（GIT 根外）</h4>
+      <section class="pi-lab-card" :aria-label="copy.boundary.sectionAria">
+        <h4>{{ copy.boundary.heading }}</h4>
         <p class="boundary-note">
           <template v-if="hasOuterSkills">
-            <span class="pi-chip amber">触发询问，但加载 0 个技能</span>
-            <code>hasTrustRequiringProjectResources()</code> 向上遍历至文件系统根（trust-manager.ts:196），因此触发信任判定；
-            但技能发现止步于 git 根目录（package-manager.ts:468），即便授予信任，其中技能也一个都不会加载！
+            <span class="pi-chip amber">{{ copy.boundary.triggeredChip }}</span>
+            <code>hasTrustRequiringProjectResources()</code>{{ copy.boundary.triggeredDetail }}
           </template>
           <template v-else>
-            未勾选 git 根外的 <code>../.agents/skills</code>。勾选它可观察「触发信任询问却 0 加载」的遍历分歧。
+            {{ copy.boundary.untriggeredPrefix }}<code>../.agents/skills</code>{{ copy.boundary.untriggeredSuffix }}
           </template>
         </p>
       </section>

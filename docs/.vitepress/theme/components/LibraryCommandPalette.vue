@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, ref } from 'vue'
+import { computed, ref, watch } from 'vue'
 import { useRouter, withBase } from 'vitepress'
 import {
   Command,
@@ -22,10 +22,10 @@ import {
   DialogTitle,
   DialogTrigger,
 } from '@ui-sdk/vue/dialog'
-import searchIndex from '../generated/search-index.json'
 import { GLOSSARY_ENTRIES } from '../lib/glossary'
 import { LAB_ENTRIES } from '../labs/registry'
 import { useI18n } from '../lib/i18n'
+import { withLocalePrefix } from '../lib/locale-routes'
 
 interface SectionEntry {
   id: string
@@ -47,68 +47,101 @@ interface FigureSearchEntry {
   keywords: string[]
 }
 
+interface SearchIndexData {
+  sections: SectionEntry[]
+  figures: FigureSearchEntry[]
+}
+
+let cachedIndex: SearchIndexData | null = null
+let pendingFetch: Promise<SearchIndexData> | null = null
+
+async function loadSearchIndex(): Promise<SearchIndexData> {
+  if (cachedIndex) return cachedIndex
+  if (typeof fetch === 'undefined') return { sections: [], figures: [] }
+  if (!pendingFetch) {
+    pendingFetch = fetch(withBase('/figure-data/_search-index.json'))
+      .then((res) => (res.ok ? (res.json() as Promise<SearchIndexData>) : { sections: [], figures: [] }))
+      .then((parsed) => {
+        cachedIndex = parsed
+        return parsed
+      })
+      .catch(() => ({ sections: [], figures: [] }))
+  }
+  return pendingFetch
+}
+
 const router = useRouter()
-const { locale, t, localizePath } = useI18n()
+const { locale, t } = useI18n()
 const open = ref(false)
 const query = ref('')
+const data = ref<SearchIndexData>(cachedIndex || { sections: [], figures: [] })
 
-const data = searchIndex as { sections: SectionEntry[]; figures: FigureSearchEntry[] }
+function ensureIndexLoaded() {
+  if (cachedIndex) {
+    data.value = cachedIndex
+    return
+  }
+  void loadSearchIndex().then((loaded) => {
+    data.value = loaded
+  })
+}
+
+watch(open, (isOpen) => {
+  if (isOpen) ensureIndexLoaded()
+})
 
 const localeSections = computed(() => {
-  const matched = data.sections.filter((s) => s.locale === locale.value)
-  return matched.length ? matched : data.sections
+  const matched = data.value.sections.filter((s) => s.locale === locale.value)
+  return matched.length ? matched : data.value.sections
 })
 
 const labItems = computed(() =>
   LAB_ENTRIES.map((lab) => {
-    const baseRoute =
-      locale.value === 'en'
-        ? lab.routeEn || lab.route
-        : locale.value === 'zh-CN'
-          ? lab.route
-          : lab.book === 'Pi Roam'
-            ? '/pi-roam/zero-to-hero'
-            : lab.book === 'Pi Durable'
-              ? '/pi-durable/zero-to-hero'
-              : lab.book === 'Zero to Hero'
-                ? '/'
-                : '/pi-agent/zero-to-hero'
-    const localized = localizePath(baseRoute)
+    const bareRoute = locale.value === 'zh-CN' ? lab.routeZh : lab.routeCanonical
+    const localized = withLocalePrefix(locale.value, bareRoute)
     const hash = lab.figureId === 'Z.0' ? '' : `#fig-${lab.figureId.replace(/[^a-zA-Z0-9._-]/g, '_')}`
     return {
       value: `lab:${lab.figureId}`,
-      label: `${lab.figureId} · ${locale.value === 'zh-CN' ? lab.title : lab.titleEn || lab.title}`,
+      label: `${lab.figureId} · ${lab.titles[locale.value] || lab.titles.en}`,
       meta: `${lab.book} · ${lab.badge}`,
       link: `${localized}${hash}`,
-      keywords: [...lab.keywords, lab.title, lab.titleEn || '', lab.book, 'lab', 'interactive', '实验室'].filter(Boolean),
+      keywords: [
+        ...lab.keywords,
+        lab.titles.en,
+        lab.titles['zh-CN'],
+        lab.titles.ja,
+        lab.titles.ko,
+        lab.book,
+        'lab',
+        'interactive',
+      ].filter(Boolean),
     }
   }),
 )
 
 const glossaryItems = computed(() =>
   GLOSSARY_ENTRIES.map((g) => {
-    const baseLink =
-      locale.value === 'en'
-        ? g.linkEn || g.link
-        : locale.value === 'zh-CN'
-          ? g.link
-          : g.book === 'Pi Roam'
-            ? '/pi-roam/zero-to-hero'
-            : g.book === 'Pi Durable'
-              ? '/pi-durable/zero-to-hero'
-              : '/pi-agent/zero-to-hero'
+    const bareRoute = locale.value === 'zh-CN' ? g.link : g.linkEn || g.link
     return {
       value: `glossary:${g.id}`,
       label: g.term[locale.value],
       meta: g.book,
-      link: localizePath(baseLink),
-      keywords: [g.term.en, g.term['zh-CN'], g.term.ja, g.term.ko, g.book, g.summary[locale.value], g.source || ''].filter(Boolean),
+      link: withLocalePrefix(locale.value, bareRoute),
+      keywords: [
+        g.term.en,
+        g.term['zh-CN'],
+        g.term.ja,
+        g.term.ko,
+        g.book,
+        g.summary[locale.value],
+        g.source || '',
+      ].filter(Boolean),
     }
   }),
 )
 
 const figureItems = computed(() =>
-  data.figures.map((fig) => ({
+  data.value.figures.map((fig) => ({
     ...fig,
     localizedLink: fig.link.startsWith('/zh-CN/') ? fig.link : `/zh-CN${fig.link}`,
   })),
@@ -134,7 +167,13 @@ function onAction(value: string) {
 
 <template>
   <Dialog v-model:open="open">
-    <DialogTrigger class="cmd-trigger" shortcut="mod+k" :aria-label="t.searchAria">
+    <DialogTrigger
+      class="cmd-trigger"
+      shortcut="mod+k"
+      :aria-label="t.searchAria"
+      @pointerenter="ensureIndexLoaded"
+      @focus="ensureIndexLoaded"
+    >
       <span>{{ t.searchTrigger }}</span>
       <DialogShortcut />
     </DialogTrigger>
@@ -183,9 +222,9 @@ function onAction(value: string) {
             </CommandItem>
           </CommandGroup>
 
-          <CommandSeparator />
+          <CommandSeparator v-if="localeSections.length" />
 
-          <CommandGroup>
+          <CommandGroup v-if="localeSections.length">
             <CommandGroupLabel>{{ t.searchGroupSections }} ({{ localeSections.length }})</CommandGroupLabel>
             <CommandItem
               v-for="sec in localeSections"
@@ -198,9 +237,9 @@ function onAction(value: string) {
             </CommandItem>
           </CommandGroup>
 
-          <CommandSeparator />
+          <CommandSeparator v-if="figureItems.length" />
 
-          <CommandGroup>
+          <CommandGroup v-if="figureItems.length">
             <CommandGroupLabel>{{ t.searchGroupFigures }} ({{ figureItems.length }})</CommandGroupLabel>
             <CommandItem
               v-for="fig in figureItems"

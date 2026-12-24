@@ -1,7 +1,7 @@
+import { defineAsyncComponent } from 'vue'
 import DefaultTheme from 'vitepress/theme'
 import Layout from './Layout.vue'
 import BookLibrary from './components/BookLibrary.vue'
-import ManualFigure from './components/ManualFigure.vue'
 import BookFigure from './components/BookFigure.vue'
 import LiveLab from './components/LiveLab.vue'
 import SourceDisclosure from './components/SourceDisclosure.vue'
@@ -13,6 +13,8 @@ import '@fontsource/source-sans-3/600.css'
 import '@fontsource/source-serif-4/400-italic.css'
 import '@fontsource/jetbrains-mono/400.css'
 import './style.css'
+
+const ManualFigure = defineAsyncComponent(() => import('./components/ManualFigure.vue'))
 
 export default {
   extends: DefaultTheme,

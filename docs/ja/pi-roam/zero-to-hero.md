@@ -133,9 +133,8 @@ Worker 内の Durable Harness（`plugins/harness/`）は、対象 Thing への�
 
 振り返ってみてください。15 行の `stream()` から始まり、60 行の `Mini-Pi`、40 行の原子 `commit(tx)` + 副作用サンドイッチ、Rust 製 `pi-env` デーモン、そして Chord v2 + 55 MiB Worker + Things/World の Pi Roam へ——**どの 1 層にも「飾り」はありません**。すべての複雑性は、前の段階が本番でぶつかった明確な故障に対する最小の回答です。
 
+- 第 1 章へ進む → [Ch 01: Chord v2 カーネル・Wire v5 K=2・4 段階ホットリロード](/ja/pi-roam/ch01/chord-runtime)
 - 本巻のロードマップへ戻る → [Pi Roam トップ](/ja/pi-roam/)
-- 全 6 章の詳細リファレンス（簡体字中国語完全版）→ [`/zh-CN/pi-roam/`](/zh-CN/pi-roam/)
 - ライブラリトップ（全 6 段階の `LAB Z.0` へ）→ [Pi 技術ライブラリ](/ja/)
-- 日本語版のさらなる章訳に参加する → [翻訳・コントリビュートガイド](/ja/contributing)
 
 > **Sources:** `packages/chord/src/host/reload-cycle.ts`, `packages/chord/src/host/staging.ts`, `packages/chord/src/remote/provider.ts`, `packages/chord/src/remote/relay.ts`, `apps/roam/src/supervisor.ts`, `apps/roam/src/start-check.ts`, `apps/roam/src/worker.ts`, `apps/roam/src/things/rules.ts`, `apps/roam/src/things/world.ts`, `apps/roam/plugins/harness/codemode.ts`, `apps/roam/plugins/html-widgets/frame.ts`, `apps/roam/plugins/terminals/attach.ts`

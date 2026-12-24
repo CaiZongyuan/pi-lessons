@@ -43,10 +43,9 @@ Roles inherit downward unless a workspace is marked **`Private`**, which **block
 When any party accesses an **ancestor** workspace's Thing *through* a **descendant** workspace (e.g., reaching a `Project` or `Global` Thing from inside a `Session`), two functions determine the exact effective permissions:
 
 1. **Rule (c) — `thingRole` (`apps/roam/src/things/thing-rung.ts:41-50`)**:
-   ```ts
-   const capped = lowerRole(through.role, participant);
-   const role = higherRole(home.role, capped);
-   ```
+
+<<< @/snippets/pi-roam/rule-c.ts
+
    Rule (c) specifically caps a **descendant `Editor` (human or session agent)** down to **`Participant`** on ancestor Things (while preserving any higher `home.role` the party already holds on the ancestor itself, or via an explicit Elevation). A session's agent is `Editor` of its own session, so it can edit session artifacts freely while automatically dropping to `Participant` on `Project`/`Global` docs and configs—and a collaborator granted `Editor` only on a sub-project faces the exact same safeguard.
 2. **`here: true` Ticks — `ticksThrough` (`apps/roam/src/things/rules.ts:147-156`)**:
    Some capabilities should reflect the caller's **uncapped role at the descendant workspace** instead of the capped ancestor role. The canonical pair sits on `Machine` (`plugins/environments/contract.ts:41-48`):

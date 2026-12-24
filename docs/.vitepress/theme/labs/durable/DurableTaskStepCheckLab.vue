@@ -7,9 +7,16 @@ import {
   SegmentedControlItem,
 } from '@ui-sdk/vue/segmented-control'
 import { Toolbar, ToolbarButton } from '@ui-sdk/vue/toolbar'
+import { useLocalizedCopy } from '../../lib/i18n'
+import {
+  DURABLE_TASK_STEP_CHECK_COPY,
+  STATE_ORDER,
+  type CommitTargetKind,
+  type PresetId,
+  type TaskStateName,
+} from './DurableTaskStepCheckLab.i18n'
 
-type TaskStateName = 'pending' | 'running' | 'waiting' | 'completing' | 'terminal'
-type CommitTargetKind = 'terminal' | 'waiting'
+const copy = useLocalizedCopy(DURABLE_TASK_STEP_CHECK_COPY)
 
 const checkpointChanged = ref(false)
 const wroteSideData = ref(true)
@@ -28,15 +35,13 @@ function setCommitTarget(next: string | null) {
 }
 
 interface PresetSpec {
-  id: string
-  label: string
+  id: PresetId
   apply: () => void
 }
 
 const PRESETS: readonly PresetSpec[] = [
   {
     id: 'doc-only',
-    label: '只写文档未改 checkpoint → faulted',
     apply: () => {
       checkpointChanged.value = false
       wroteSideData.value = true
@@ -50,7 +55,6 @@ const PRESETS: readonly PresetSpec[] = [
   },
   {
     id: 'checkpoint-then-throw',
-    label: '改完 checkpoint 后抛错 → 规则4胜出',
     apply: () => {
       checkpointChanged.value = true
       wroteSideData.value = false
@@ -64,7 +68,6 @@ const PRESETS: readonly PresetSpec[] = [
   },
   {
     id: 'terminal-then-throw',
-    label: '提交 terminal 后抛错 → 规则1保留结果',
     apply: () => {
       checkpointChanged.value = false
       wroteSideData.value = true
@@ -78,7 +81,6 @@ const PRESETS: readonly PresetSpec[] = [
   },
   {
     id: 'close-no-outcome',
-    label: 'close() 保留状态无 outcome',
     apply: () => {
       checkpointChanged.value = true
       wroteSideData.value = false
@@ -100,54 +102,53 @@ interface RuleRow {
   matched: boolean
 }
 
-const ruleRows = computed<RuleRow[]>(() => [
-  {
-    num: 1,
-    title: '已提交 terminal / completing / waiting',
-    conditionText: '记录已不再是 running',
-    actionText: '结束调用实例，不再写入任何内容（保留原结果或等待状态）',
-    matched: committedWaitOrTerminal.value,
-  },
-  {
-    num: 2,
-    title: 'Harness 正在关闭（close() 生效）',
-    conditionText: 'harnessClosing === true',
-    actionText: '结束调用实例；保留检查点与中止标记给下一进程，绝不写 outcome',
-    matched: harnessClosing.value,
-  },
-  {
-    num: 3,
-    title: '任务带有中止标记（abortRequested）',
-    conditionText: 'abortRequested === true',
-    actionText: '停止本次运行；待活跃子工作全部结束后，单独启动 abort 处理函数',
-    matched: abortRequested.value,
-  },
-  {
-    num: 4,
-    title: '阶段抛出未捕获异常',
-    conditionText: 'phaseThrew === true',
-    actionText: hasLiveChildren.value
-      ? '写入 faulted 结果，因存在活跃子任务暂存为 completing'
-      : '写入 terminal · faulted（纯 JSON { message }）',
-    matched: phaseThrew.value,
-  },
-  {
-    num: 5,
-    title: '检查点 JSON 发生变化（忽略键序）',
-    conditionText: 'checkpointChanged === true',
-    actionText: '保持 running，继续执行下一阶段（或交接给新加载的任务定义）',
-    matched: checkpointChanged.value,
-  },
-  {
-    num: 6,
-    title: '检查点未变（无持久化进展）',
-    conditionText: '默认兜底（写 entry / doc / memo 均不算进展）',
-    actionText: hasLiveChildren.value
-      ? '写入 faulted（no durable progress），因子任务存活暂存为 completing'
-      : '写入 terminal · faulted（returned without durable progress）',
-    matched: true,
-  },
-])
+const ruleRows = computed<RuleRow[]>(() => {
+  const r = copy.value.rules
+  return [
+    {
+      num: 1,
+      title: r.r1Title,
+      conditionText: r.r1Condition,
+      actionText: r.r1Action,
+      matched: committedWaitOrTerminal.value,
+    },
+    {
+      num: 2,
+      title: r.r2Title,
+      conditionText: 'harnessClosing === true',
+      actionText: r.r2Action,
+      matched: harnessClosing.value,
+    },
+    {
+      num: 3,
+      title: r.r3Title,
+      conditionText: 'abortRequested === true',
+      actionText: r.r3Action,
+      matched: abortRequested.value,
+    },
+    {
+      num: 4,
+      title: r.r4Title,
+      conditionText: 'phaseThrew === true',
+      actionText: hasLiveChildren.value ? r.r4ActionWithChildren : r.r4ActionTerminal,
+      matched: phaseThrew.value,
+    },
+    {
+      num: 5,
+      title: r.r5Title,
+      conditionText: 'checkpointChanged === true',
+      actionText: r.r5Action,
+      matched: checkpointChanged.value,
+    },
+    {
+      num: 6,
+      title: r.r6Title,
+      conditionText: r.r6Condition,
+      actionText: hasLiveChildren.value ? r.r6ActionWithChildren : r.r6ActionTerminal,
+      matched: true,
+    },
+  ]
+})
 
 const winningRuleNum = computed(() => ruleRows.value.find((r) => r.matched)?.num ?? 6)
 
@@ -158,14 +159,15 @@ const evaluation = computed<{
   tone: 'teal' | 'amber' | 'rose'
   summary: string
 }>(() => {
+  const ev = copy.value.evaluation
   const win = winningRuleNum.value
   if (win === 1) {
     if (commitTargetKind.value === 'waiting') {
       return {
         nextState: 'waiting',
-        outcomeJson: '无 outcome（等待子任务完成）',
+        outcomeJson: ev.rule1WaitingOutcome,
         tone: 'teal',
-        summary: `命中规则 1：阶段已提交 waiting，步检立即停止调用，不再写入任何内容${phaseThrew.value ? '（即便返回前随后抛错，也不会覆盖已提交状态）' : ''}。`,
+        summary: ev.rule1WaitingSummary(phaseThrew.value),
       }
     }
     const held = hasLiveChildren.value
@@ -173,25 +175,25 @@ const evaluation = computed<{
       nextState: held ? 'completing' : 'terminal',
       outcomeJson: '{ "status": "completed", "result": { "receipt": 500 } }',
       tone: held ? 'amber' : 'teal',
-      summary: `命中规则 1：阶段已提交 terminal 结果，因此${phaseThrew.value ? '后续抛错被忽略，结果完整保留（任何后续提交均以 Task N is terminal 拒绝）' : '步检直接结束调用实例'}。${held ? '因仍有活跃子任务，结果暂存为 completing，待子工作结束后转为 terminal。' : ''}`,
+      summary: ev.rule1TerminalSummary(phaseThrew.value, held),
     }
   }
   if (win === 2) {
     return {
       nextState: 'pending',
-      reopenNote: 'close() 保留检查点，下次 open() 设为 pending',
-      outcomeJson: '无 outcome（关闭绝不写入结果）',
+      reopenNote: ev.rule2ReopenNote,
+      outcomeJson: ev.rule2Outcome,
       tone: 'amber',
-      summary: '命中规则 2：Harness.close() 优先级高于中止标记、异常与进展检查！当前检查点与 abortRequested 标记原样保留，绝不写 outcome，供下一个进程 reopen 后以 pending 恢复。',
+      summary: ev.rule2Summary,
     }
   }
   if (win === 3) {
     return {
       nextState: 'pending',
-      reopenNote: hasLiveChildren.value ? '先等子任务收尾，再启动 abort 运行' : '下一次启动直接进入 abort 处理函数',
-      outcomeJson: '无 outcome（待 abort 处理函数提交 aborted）',
+      reopenNote: hasLiveChildren.value ? ev.rule3ReopenNoteWithChildren : ev.rule3ReopenNoteDirect,
+      outcomeJson: ev.rule3Outcome,
       tone: 'amber',
-      summary: `命中规则 3：abortRequested 是存活记录上的持久化标志（而非第六种状态）。当前阶段返回后立即停止调用；${hasLiveChildren.value ? '等所有活跃子任务结束后，' : ''}由调度器另起一次运行执行 abort 处理函数（若无匹配代码则以 orphaned 结束）。`,
+      summary: ev.rule3Summary(hasLiveChildren.value),
     }
   }
   if (win === 4) {
@@ -200,15 +202,15 @@ const evaluation = computed<{
       nextState: held ? 'completing' : 'terminal',
       outcomeJson: '{ "status": "faulted", "error": { "message": "Uncaught phase error" } }',
       tone: 'rose',
-      summary: `命中规则 4：阶段抛错${checkpointChanged.value ? '——即便它先提交了新检查点，规则 4 仍在规则 5 之前胜出！' : '。'}Harness 写入 faulted${held ? '，但因存在活跃子任务，先暂存为 completing 等待子工作终止' : '并结束任务'}。`,
+      summary: ev.rule4Summary(checkpointChanged.value, held),
     }
   }
   if (win === 5) {
     return {
       nextState: 'running',
-      outcomeJson: '无 outcome（继续执行下一阶段）',
+      outcomeJson: ev.rule5Outcome,
       tone: 'teal',
-      summary: '命中规则 5：检查点 JSON（忽略键序）已发生改变，满足持久化进展要求；同一调用实例立即继续执行下一阶段（或交接给已热重载的新定义）。',
+      summary: ev.rule5Summary,
     }
   }
   const held = hasLiveChildren.value
@@ -216,31 +218,31 @@ const evaluation = computed<{
     nextState: held ? 'completing' : 'terminal',
     outcomeJson: '{ "status": "faulted", "error": { "message": "phase returned without durable progress" } }',
     tone: 'rose',
-    summary: `命中规则 6：检查点 JSON 与阶段开始前完全相等！${wroteSideData.value ? '即使阶段写入了 entry / doc / memo，它们都不算任务进展，' : ''}为防止重启后无限重跑同一阶段，Harness 强制写入 faulted${held ? '（因有活跃子任务暂存为 completing）' : ''}。`,
+    summary: ev.rule6Summary(wroteSideData.value, held),
   }
 })
 
-const STATES: ReadonlyArray<{ id: TaskStateName; zh: string; group: string }> = [
-  { id: 'pending', zh: '排队待运行', group: '存活' },
-  { id: 'running', zh: '正在执行', group: '存活' },
-  { id: 'waiting', zh: '等待子任务', group: '存活' },
-  { id: 'completing', zh: '结果暂存·等子项', group: '持有结果' },
-  { id: 'terminal', zh: '终态回执', group: '持有结果' },
-]
+const states = computed(() =>
+  STATE_ORDER.map((id) => ({
+    id,
+    label: copy.value.states[id].label,
+    group: copy.value.states[id].group,
+  })),
+)
 </script>
 
 <template>
   <div class="pi-lab">
     <div class="pi-lab-controls">
       <div class="control-row">
-        <span class="pi-lab-label">经典陷阱</span>
-        <Toolbar aria-label="任务步检经典陷阱预设栏">
+        <span class="pi-lab-label">{{ copy.presetsLabel }}</span>
+        <Toolbar :aria-label="copy.presetsToolbarAria">
           <ToolbarButton
             v-for="item in PRESETS"
             :key="item.id"
             @click="item.apply()"
           >
-            {{ item.label }}
+            {{ copy.presets[item.id] }}
           </ToolbarButton>
         </Toolbar>
       </div>
@@ -249,100 +251,107 @@ const STATES: ReadonlyArray<{ id: TaskStateName; zh: string; group: string }> = 
         <label class="pi-field-inline">
           <Checkbox
             :checked="checkpointChanged"
+            :aria-label="copy.checkboxes.checkpointChanged"
             @checked-change="(v: CheckedState) => { checkpointChanged = v === true }"
           >
             <CheckboxIndicator aria-hidden="true">✓</CheckboxIndicator>
           </Checkbox>
-          <span>修改了 checkpoint JSON</span>
+          <span>{{ copy.checkboxes.checkpointChanged }}</span>
         </label>
 
         <label class="pi-field-inline">
           <Checkbox
             :checked="wroteSideData"
+            :aria-label="copy.checkboxes.wroteSideData"
             @checked-change="(v: CheckedState) => { wroteSideData = v === true }"
           >
             <CheckboxIndicator aria-hidden="true">✓</CheckboxIndicator>
           </Checkbox>
-          <span>写入了 entry/doc/memo</span>
+          <span>{{ copy.checkboxes.wroteSideData }}</span>
         </label>
 
         <label class="pi-field-inline">
           <Checkbox
             :checked="committedWaitOrTerminal"
+            :aria-label="copy.checkboxes.committedWaitOrTerminal"
             @checked-change="(v: CheckedState) => { committedWaitOrTerminal = v === true }"
           >
             <CheckboxIndicator aria-hidden="true">✓</CheckboxIndicator>
           </Checkbox>
-          <span>提交了 waiting/terminal</span>
+          <span>{{ copy.checkboxes.committedWaitOrTerminal }}</span>
         </label>
 
         <label class="pi-field-inline">
           <Checkbox
             :checked="phaseThrew"
+            :aria-label="copy.checkboxes.phaseThrew"
             @checked-change="(v: CheckedState) => { phaseThrew = v === true }"
           >
             <CheckboxIndicator aria-hidden="true">✓</CheckboxIndicator>
           </Checkbox>
-          <span>抛出异常</span>
+          <span>{{ copy.checkboxes.phaseThrew }}</span>
         </label>
 
         <label class="pi-field-inline">
           <Checkbox
             :checked="abortRequested"
+            :aria-label="copy.checkboxes.abortRequested"
             @checked-change="(v: CheckedState) => { abortRequested = v === true }"
           >
             <CheckboxIndicator aria-hidden="true">✓</CheckboxIndicator>
           </Checkbox>
-          <span>已置 abortRequested</span>
+          <span>{{ copy.checkboxes.abortRequested }}</span>
         </label>
 
         <label class="pi-field-inline">
           <Checkbox
             :checked="harnessClosing"
+            :aria-label="copy.checkboxes.harnessClosing"
             @checked-change="(v: CheckedState) => { harnessClosing = v === true }"
           >
             <CheckboxIndicator aria-hidden="true">✓</CheckboxIndicator>
           </Checkbox>
-          <span>Harness.close() 生效</span>
+          <span>{{ copy.checkboxes.harnessClosing }}</span>
         </label>
 
         <label class="pi-field-inline">
           <Checkbox
             :checked="hasLiveChildren"
+            :aria-label="copy.checkboxes.hasLiveChildren"
             @checked-change="(v: CheckedState) => { hasLiveChildren = v === true }"
           >
             <CheckboxIndicator aria-hidden="true">✓</CheckboxIndicator>
           </Checkbox>
-          <span>仍有活跃子任务</span>
+          <span>{{ copy.checkboxes.hasLiveChildren }}</span>
         </label>
       </div>
 
       <div v-if="committedWaitOrTerminal" class="control-row">
-        <span class="pi-lab-label">规则 1 提交目标</span>
+        <span class="pi-lab-label">{{ copy.commitTargetLabel }}</span>
         <SegmentedControl
           :value="commitTargetKind"
-          aria-label="阶段已提交的非运行状态类型"
+          :aria-label="copy.commitTargetAria"
           @value-change="setCommitTarget"
         >
           <SegmentedControlIndicator />
-          <SegmentedControlItem value="terminal">提交 terminal (completed)</SegmentedControlItem>
-          <SegmentedControlItem value="waiting">提交 waiting (等子任务)</SegmentedControlItem>
+          <SegmentedControlItem value="terminal">{{ copy.commitTargetOptions.terminal }}</SegmentedControlItem>
+          <SegmentedControlItem value="waiting">{{ copy.commitTargetOptions.waiting }}</SegmentedControlItem>
         </SegmentedControl>
       </div>
     </div>
 
     <section class="pi-lab-card">
       <div class="card-head">
-        <h4>五种任务状态（D.5.1 · RUNNING 阶段返回后落点）</h4>
+        <h4>{{ copy.statesCardHeading }}</h4>
         <div class="flag-group">
-          <span v-if="abortRequested" class="pi-chip rose">标志位：abortRequested = true（非状态）</span>
-          <span v-if="hasLiveChildren" class="pi-chip amber">活跃子任务 &gt; 0</span>
+          <span v-if="abortRequested" class="pi-chip rose">{{ copy.abortFlagChip }}</span>
+          <span v-if="hasLiveChildren" class="pi-chip amber">{{ copy.liveChildrenChip }}</span>
         </div>
       </div>
 
       <div class="state-machine-strip">
         <div
-          v-for="st in STATES"
+          v-for="st in states"
           :key="st.id"
           class="state-node"
           :class="{
@@ -354,22 +363,22 @@ const STATES: ReadonlyArray<{ id: TaskStateName; zh: string; group: string }> = 
         >
           <span class="state-group">{{ st.group }}</span>
           <strong class="state-id">{{ st.id }}</strong>
-          <span class="state-zh">{{ st.zh }}</span>
+          <span class="state-zh">{{ st.label }}</span>
           <span v-if="evaluation.nextState === st.id" class="pi-chip" :class="evaluation.tone">
-            步检后落点
+            {{ copy.landingBadge }}
           </span>
         </div>
       </div>
 
       <div class="outcome-bar">
-        <span class="pi-lab-label">持久结果</span>
+        <span class="pi-lab-label">{{ copy.persistedOutcomeLabel }}</span>
         <code class="outcome-code">{{ evaluation.outcomeJson }}</code>
         <span v-if="evaluation.reopenNote" class="pi-chip amber">{{ evaluation.reopenNote }}</span>
       </div>
     </section>
 
     <section class="pi-lab-card">
-      <h4>六条步检优先级表（D.5.2 · 自上而下首条命中生效）</h4>
+      <h4>{{ copy.rulesCardHeading }}</h4>
       <div class="rule-table">
         <div
           v-for="row in ruleRows"
@@ -400,10 +409,10 @@ const STATES: ReadonlyArray<{ id: TaskStateName; zh: string; group: string }> = 
           >
             {{
               row.num === winningRuleNum
-                ? '★ 首条命中'
+                ? copy.ruleStatus.winner
                 : row.num > winningRuleNum && row.matched
-                  ? '条件成立但已短路'
-                  : '未命中'
+                  ? copy.ruleStatus.shadowed
+                  : copy.ruleStatus.unmatched
             }}
           </span>
         </div>

@@ -55,17 +55,7 @@ Every OAuth provider loads lazily via `lazyOAuth()` in `packages/ai/src/provider
 
 `calculateCost(model, usage)` (`packages/ai/src/models.ts`) computes per-turn USD cost across five token buckets:
 
-```ts
-usage.cost = {
-  input:       (rates.input       / 1_000_000) * usage.input,
-  output:      (rates.output      / 1_000_000) * usage.output,
-  cacheRead:   (rates.cacheRead   / 1_000_000) * usage.cacheRead,
-  cacheWrite:  (rates.cacheWrite  / 1_000_000) * usage.cacheWrite,
-  imageOutput: (rates.imageOutput / 1_000_000) * (usage.imageOutput ?? 0), // v1.8.0+
-  total:       ...,
-  totalFromProvider: false,
-};
-```
+<<< @/snippets/pi-agent/calculate-cost.ts
 
 Two `v1.11.0` details matter enormously for accurate billing:
 1. **Long-context pricing tiers (`ModelCostTier`)**: When `totalInput = usage.input + usage.cacheRead + usage.cacheWrite` crosses a model's tier threshold (e.g. `> 200,000` tokens), `calculateCost` switches to the tier's rates rather than the base rates.

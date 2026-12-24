@@ -14,27 +14,13 @@ import {
   SliderValue,
 } from '@ui-sdk/vue/slider'
 import { Switch, SwitchThumb } from '@ui-sdk/vue/switch'
-
-type HistoryPolicy = 'latest' | 'rewindable'
-type ForkPolicy = 'initial' | 'current' | 'asOf'
-type CheckpointPolicy = 'off' | 'every2' | 'idle'
-
-interface CommitPoint {
-  seq: number
-  entryLabel: string
-  items: string[]
-  deltaOp: string
-  note: string
-}
-
-const HISTORY_POINTS: readonly CommitPoint[] = [
-  { seq: 1, entryLabel: '—（对话初始化）', items: [], deltaOp: '尚未调用 tx.doc()', note: '文档尚未创建，读取返回 undefined' },
-  { seq: 2, entryLabel: 'entry #3', items: ['write docs'], deltaOp: '首次 tx.doc() 创建', note: '创建即写入完整 base' },
-  { seq: 3, entryLabel: 'entry #6', items: ['write docs', 'fix build'], deltaOp: '[["p",["items"],1,0,["fix build"]]]', note: '追加 "fix build"' },
-  { seq: 4, entryLabel: 'entry #7 · 分叉点', items: ['write docs', 'fix build', 'ship'], deltaOp: '[["p",["items"],2,0,["ship"]]]', note: '追加 "ship"' },
-  { seq: 5, entryLabel: 'entry #9', items: ['fix build', 'ship'], deltaOp: '[["p",["items"],0,1,[]]]', note: '移除 "write docs"' },
-  { seq: 6, entryLabel: 'entry #10', items: ['fix build', 'ship', 'celebrate'], deltaOp: '[["p",["items"],2,0,["celebrate"]]]', note: '追加 "celebrate"（轮次空闲）' },
-]
+import { useLocalizedCopy } from '../../lib/i18n'
+import {
+  DURABLE_DOC_HISTORY_COPY,
+  type CheckpointPolicy,
+  type ForkPolicy,
+  type HistoryPolicy,
+} from './DurableDocHistoryLab.i18n'
 
 interface RevisionRow {
   seq: number
@@ -47,23 +33,27 @@ interface RevisionRow {
   reason: string
 }
 
+const copy = useLocalizedCopy(DURABLE_DOC_HISTORY_COPY)
+
 const history = ref<HistoryPolicy>('rewindable')
 const fork = ref<ForkPolicy>('asOf')
 const checkpoint = ref<CheckpointPolicy>('every2')
 const migratedV2 = ref<boolean>(false)
 const cursorSeq = ref<number>(4)
-const compilerNotice = ref<string>('')
+const showCompilerNotice = ref<boolean>(false)
 
 watch(history, (next) => {
   if (next === 'latest' && fork.value === 'asOf') {
     fork.value = 'current'
-    compilerNotice.value = '编译器约束：fork: "asOf" 仅允许与 history: "rewindable" 组合，已自动切至 "current"。'
+    showCompilerNotice.value = true
   } else {
-    compilerNotice.value = ''
+    showCompilerNotice.value = false
   }
 })
 
-function formatValue(items: string[], asV2: boolean): string {
+const compilerNotice = computed(() => (showCompilerNotice.value ? copy.value.compilerNotice : ''))
+
+function formatValue(items: readonly string[], asV2: boolean): string {
   if (asV2) {
     return JSON.stringify({ items: items.map((text) => ({ text, done: false })) })
   }
@@ -71,30 +61,31 @@ function formatValue(items: string[], asV2: boolean): string {
 }
 
 const revisions = computed<RevisionRow[]>(() => {
+  const c = copy.value
   const rows: RevisionRow[] = []
   let deltasSinceBase = 0
 
-  for (const pt of HISTORY_POINTS) {
+  for (const pt of c.historyPoints) {
     if (pt.seq === 1) continue
     let kind: 'base' | 'delta' = 'delta'
-    let reason = '普通增量'
+    let reason = ''
 
     if (pt.seq === 2) {
       kind = 'base'
       deltasSinceBase = 0
-      reason = '首次 tx.doc() 必写 base'
+      reason = c.reasonFirstBase
     } else if (checkpoint.value === 'every2' && deltasSinceBase >= 2) {
       kind = 'base'
       deltasSinceBase = 0
-      reason = 'checkpointWhen(deltasSinceBase >= 2) → true'
+      reason = c.reasonCheckpointEvery2
     } else if (checkpoint.value === 'idle' && pt.seq === 6) {
       kind = 'base'
       deltasSinceBase = 0
-      reason = 'checkpointWhen(空闲静止) → true'
+      reason = c.reasonCheckpointIdle
     } else {
       kind = 'delta'
       deltasSinceBase += 1
-      reason = `Chord 增量（deltasSinceBase: ${deltasSinceBase - 1}）`
+      reason = c.formatReasonChordDelta(deltasSinceBase - 1)
     }
 
     rows.push({
@@ -109,16 +100,16 @@ const revisions = computed<RevisionRow[]>(() => {
   }
 
   if (migratedV2.value) {
-    const latestItems = HISTORY_POINTS[5].items
+    const latestItems = c.historyPoints[5].items
     rows.push({
       seq: 8,
-      entryLabel: 'v2 首次写入',
+      entryLabel: c.v2FirstWriteLabel,
       kind: 'base',
       version: 2,
       content: formatValue(latestItems, true),
       pruned: false,
       isMigrationWrite: true,
-      reason: 'version 1 → 2 首次写入强制落盘 v2 base',
+      reason: c.reasonMigrationV2Base,
     })
   }
 
@@ -138,15 +129,16 @@ const revisions = computed<RevisionRow[]>(() => {
 
 const retainedCount = computed(() => revisions.value.filter((r) => !r.pruned).length)
 const prunedCount = computed(() => revisions.value.filter((r) => r.pruned).length)
-const currentPoint = computed(() => HISTORY_POINTS[cursorSeq.value - 1] ?? HISTORY_POINTS[3])
+const currentPoint = computed(() => copy.value.historyPoints[cursorSeq.value - 1] ?? copy.value.historyPoints[3])
 
 const snapshotAsOfView = computed(() => {
+  const c = copy.value
   if (cursorSeq.value === 1) {
     return {
       ok: true,
       undefinedDoc: true,
       tone: 'gray' as const,
-      pathLabel: '文档在 seq 1 尚未创建 → snapshotAsOf() 返回 undefined（读取绝不创建）',
+      pathLabel: c.snapshotNotCreatedPath,
       hops: [] as RevisionRow[],
       replaySeqs: new Set<number>(),
       valueText: 'undefined',
@@ -161,7 +153,7 @@ const snapshotAsOfView = computed(() => {
       pathLabel: 'Error: Document 5 does not retain historical content',
       hops: [] as RevisionRow[],
       replaySeqs: new Set<number>(),
-      valueText: 'latest 策略只保留最新基值及其后的增量；写入新 base 时旧修订已被三类存储后端删除。',
+      valueText: c.snapshotLatestErrorDetail,
     }
   }
 
@@ -178,8 +170,8 @@ const snapshotAsOfView = computed(() => {
     undefinedDoc: false,
     tone: 'teal' as const,
     pathLabel: migratedV2.value
-      ? `重放链路：${pathText}（v1 记录经 v2 token 的 migrate() 即时迁移，不写库）`
-      : `重放链路：${pathText}（共读取 ${hops.length} 行）`,
+      ? c.formatReplayPathMigrated(pathText)
+      : c.formatReplayPath(pathText, hops.length),
     hops,
     replaySeqs: new Set<number>(hops.map((h) => h.seq)),
     valueText: formatValue(currentPoint.value.items, migratedV2.value),
@@ -187,52 +179,54 @@ const snapshotAsOfView = computed(() => {
 })
 
 const forkChildView = computed(() => {
+  const c = copy.value
   if (fork.value === 'initial') {
     return {
       tone: 'gray' as const,
-      docId: '无文档（not copied）',
-      versionNote: '不复制任何修订行',
-      valueText: '子对话 conv 11 首次调用 tx.doc() 时才运行 initial() 创建全新文档实例世代。',
-      ruleNote: '适用于每分支独立计数或沙箱状态（如 pi.live / pi.inbox / pi.usage / pi.provider）。',
+      docId: c.forkInitialDocId,
+      versionNote: c.forkNoRowsCopied,
+      valueText: c.forkInitialValueText,
+      ruleNote: c.forkInitialRuleNote,
     }
   }
 
   if (fork.value === 'current') {
-    const latestItems = HISTORY_POINTS[5].items
+    const latestItems = c.historyPoints[5].items
     return {
       tone: 'blue' as const,
-      docId: 'id 13 · 单个新 base @ seq 7',
-      versionNote: migratedV2.value ? '保留已存 version 2' : '保留已存 version 1',
+      docId: c.forkCurrentDocId,
+      versionNote: c.formatKeepStoredVersion(migratedV2.value ? 2 : 1),
       valueText: formatValue(latestItems, migratedV2.value),
-      ruleNote: '复制父对话当前最新值（seq 6）；执行分叉的同一次提交严禁同时修改父对话的 current 策略文档。',
+      ruleNote: c.forkCurrentRuleNote,
     }
   }
 
   if (cursorSeq.value === 1) {
     return {
       tone: 'gray' as const,
-      docId: '无文档（seq 1 时父文档尚不存在）',
-      versionNote: '不复制任何修订行',
-      valueText: '在 seq 1 分叉时父对话尚无此文档，子对话首次 tx.doc() 时运行 initial()。',
-      ruleNote: 'asOf 按分叉条目时刻的历史状态复制。',
+      docId: c.forkAsOfMissingDocId,
+      versionNote: c.forkNoRowsCopied,
+      valueText: c.forkAsOfMissingValueText,
+      ruleNote: c.forkAsOfMissingRuleNote,
     }
   }
 
   return {
     tone: 'indigo' as const,
-    docId: 'id 12 · 单个新 base @ seq 7',
-    versionNote: '保留分叉时刻已存 version 1（子对话首次用 v2 读取时懒迁移）',
+    docId: c.forkAsOfDocId,
+    versionNote: c.forkAsOfVersionNote,
     valueText: formatValue(currentPoint.value.items, false),
-    ruleNote: `复制父对话在 ${currentPoint.value.entryLabel} (seq ${cursorSeq.value}) 时的历史值，适合计划文档与内置 pi.agent。`,
+    ruleNote: c.formatForkAsOfRuleNote(currentPoint.value.entryLabel, cursorSeq.value),
   }
 })
 
 const semanticsBadge = computed(() => {
-  if (history.value === 'latest' && fork.value === 'current') return '组合 #2 · conv / latest / current（草稿、审阅）'
-  if (history.value === 'latest' && fork.value === 'initial') return '组合 #3 · conv / latest / initial（pi.live / pi.inbox / pi.usage / pi.provider）'
-  if (history.value === 'rewindable' && fork.value === 'asOf') return '组合 #4 · conv / rewindable / asOf（pi.agent / app.plan）'
-  if (history.value === 'rewindable' && fork.value === 'current') return '组合 #5 · conv / rewindable / current'
-  return '组合 #6 · conv / rewindable / initial'
+  const badges = copy.value.semanticsBadges
+  if (history.value === 'latest' && fork.value === 'current') return badges.latestCurrent
+  if (history.value === 'latest' && fork.value === 'initial') return badges.latestInitial
+  if (history.value === 'rewindable' && fork.value === 'asOf') return badges.rewindableAsOf
+  if (history.value === 'rewindable' && fork.value === 'current') return badges.rewindableCurrent
+  return badges.rewindableInitial
 })
 </script>
 
@@ -240,17 +234,17 @@ const semanticsBadge = computed(() => {
   <div class="pi-lab durable-doc-lab">
     <div class="pi-lab-controls doc-config-bar">
       <div class="doc-ctrl-group">
-        <span class="pi-lab-label">历史策略 (history)</span>
-        <SegmentedControl v-model:value="history" aria-label="文档历史策略 history">
+        <span class="pi-lab-label">{{ copy.historyPolicyLabel }}</span>
+        <SegmentedControl v-model:value="history" :aria-label="copy.historyPolicyAria">
           <SegmentedControlIndicator />
-          <SegmentedControlItem value="latest">latest（仅最新）</SegmentedControlItem>
-          <SegmentedControlItem value="rewindable">rewindable（可回溯）</SegmentedControlItem>
+          <SegmentedControlItem value="latest">{{ copy.historyLatest }}</SegmentedControlItem>
+          <SegmentedControlItem value="rewindable">{{ copy.historyRewindable }}</SegmentedControlItem>
         </SegmentedControl>
       </div>
 
       <div class="doc-ctrl-group">
-        <span class="pi-lab-label">分叉策略 (fork)</span>
-        <SegmentedControl v-model:value="fork" aria-label="分叉复制策略 fork">
+        <span class="pi-lab-label">{{ copy.forkPolicyLabel }}</span>
+        <SegmentedControl v-model:value="fork" :aria-label="copy.forkPolicyAria">
           <SegmentedControlIndicator />
           <SegmentedControlItem value="initial">initial</SegmentedControlItem>
           <SegmentedControlItem value="current">current</SegmentedControlItem>
@@ -259,27 +253,27 @@ const semanticsBadge = computed(() => {
       </div>
 
       <div class="doc-ctrl-group">
-        <span class="pi-lab-label">检查点策略 (checkpointWhen)</span>
-        <SegmentedControl v-model:value="checkpoint" aria-label="检查点判定策略 checkpointWhen">
+        <span class="pi-lab-label">{{ copy.checkpointPolicyLabel }}</span>
+        <SegmentedControl v-model:value="checkpoint" :aria-label="copy.checkpointPolicyAria">
           <SegmentedControlIndicator />
-          <SegmentedControlItem value="off">关闭</SegmentedControlItem>
-          <SegmentedControlItem value="every2">每 2 个 delta</SegmentedControlItem>
-          <SegmentedControlItem value="idle">空闲时</SegmentedControlItem>
+          <SegmentedControlItem value="off">{{ copy.checkpointOff }}</SegmentedControlItem>
+          <SegmentedControlItem value="every2">{{ copy.checkpointEvery2 }}</SegmentedControlItem>
+          <SegmentedControlItem value="idle">{{ copy.checkpointIdle }}</SegmentedControlItem>
         </SegmentedControl>
       </div>
 
       <label class="pi-field-inline doc-migrate-switch">
-        <Switch v-model:checked="migratedV2">
+        <Switch v-model:checked="migratedV2" :aria-label="copy.migrateSwitchLabel">
           <SwitchThumb />
         </Switch>
-        <span>触发 v1→v2 懒迁移</span>
+        <span>{{ copy.migrateSwitchLabel }}</span>
       </label>
     </div>
 
     <div class="pi-lab-controls doc-cursor-bar">
       <div class="doc-slider-wrap">
         <div class="doc-slider-head">
-          <span class="pi-lab-label">Fork / snapshotAsOf(E) 时间游标（SEQ 1–6）</span>
+          <span class="pi-lab-label">{{ copy.cursorLabel }}</span>
           <span class="pi-chip indigo">{{ semanticsBadge }}</span>
         </div>
         <Slider
@@ -287,14 +281,14 @@ const semanticsBadge = computed(() => {
           :min="1"
           :max="6"
           :step="1"
-          :format="(v: number) => `seq ${v} · ${HISTORY_POINTS[v - 1]?.entryLabel ?? ''}`"
-          aria-label="Fork 与 snapshotAsOf 游标 seq"
+          :format="copy.formatCursorSeq"
+          :aria-label="copy.cursorSliderAria"
         >
           <div class="doc-slider-row">
             <SliderControl class="doc-slider-control">
               <SliderTrack>
                 <SliderIndicator />
-                <SliderThumb aria-label="拖动移动 Fork 与 snapshotAsOf 游标 seq" />
+                <SliderThumb :aria-label="copy.cursorThumbAria" />
               </SliderTrack>
             </SliderControl>
             <SliderValue />
@@ -308,27 +302,27 @@ const semanticsBadge = computed(() => {
     </div>
 
     <div v-if="checkpoint === 'off'" class="pi-lab-invariant tone-amber">
-      <strong>⚠️ 没有检查点，就没有上限：</strong>未提供 <code>checkpointWhen</code> 时，仅在创建（seq 2）写入一个 base，此后永远只写 delta。存储绝不会自动生成基值，读取重放链与占用空间将随文档寿命无限增长！
+      <strong>{{ copy.noCheckpointTitle }}</strong>{{ copy.noCheckpointBeforeCode }}<code>checkpointWhen</code>{{ copy.noCheckpointAfterCode }}
     </div>
 
     <section class="pi-lab-card">
       <div class="doc-card-head">
-        <h4>document_revisions 存储表（{{ history === 'rewindable' ? 'ID 4 · app.todos' : 'ID 5 · latest 文档' }}）</h4>
+        <h4>{{ copy.formatRevisionsTableHeading(history === 'rewindable') }}</h4>
         <div class="doc-stat-chips">
-          <span class="pi-chip teal">保留 {{ retainedCount }} 行</span>
-          <span v-if="prunedCount > 0" class="pi-chip rose">已裁剪 {{ prunedCount }} 行</span>
-          <span v-if="migratedV2" class="pi-chip violet">v2 base 已写入 · 旧 v1 token 无法打开</span>
+          <span class="pi-chip teal">{{ copy.formatRetainedChip(retainedCount) }}</span>
+          <span v-if="prunedCount > 0" class="pi-chip rose">{{ copy.formatPrunedChip(prunedCount) }}</span>
+          <span v-if="migratedV2" class="pi-chip violet">{{ copy.v2WrittenChip }}</span>
         </div>
       </div>
 
       <div class="rev-table-wrap">
-        <div class="rev-grid" role="list" aria-label="document_revisions 存储记录列表">
+        <div class="rev-grid" role="list" :aria-label="copy.revisionsListAria">
           <div class="rev-row rev-head" aria-hidden="true">
             <span>seq</span>
             <span>kind</span>
             <span>ver</span>
-            <span>存储内容（Chord 操作 / 完整 JSON）</span>
-            <span>状态</span>
+            <span>{{ copy.colContent }}</span>
+            <span>{{ copy.colStatus }}</span>
           </div>
           <div
             v-for="row in revisions"
@@ -357,7 +351,7 @@ const semanticsBadge = computed(() => {
             </div>
             <div>
               <span class="pi-chip" :class="row.pruned ? 'rose' : 'forest'">
-                {{ row.pruned ? '已裁剪删除' : '保留' }}
+                {{ row.pruned ? copy.statusPruned : copy.statusRetained }}
               </span>
             </div>
           </div>
@@ -368,9 +362,15 @@ const semanticsBadge = computed(() => {
     <div class="pi-lab-grid-2">
       <section class="pi-lab-card" aria-live="polite">
         <div class="doc-card-head">
-          <h4>snapshotAsOf({{ currentPoint.entryLabel }}) 重放路径</h4>
+          <h4>{{ copy.formatSnapshotHeading(currentPoint.entryLabel) }}</h4>
           <span class="pi-chip" :class="snapshotAsOfView.tone">
-            {{ snapshotAsOfView.ok ? (snapshotAsOfView.undefinedDoc ? 'undefined' : `${snapshotAsOfView.hops.length} 步重放`) : '抛出异常' }}
+            {{
+              snapshotAsOfView.ok
+                ? snapshotAsOfView.undefinedDoc
+                  ? 'undefined'
+                  : copy.formatHopsBadge(snapshotAsOfView.hops.length)
+                : copy.throwsErrorBadge
+            }}
           </span>
         </div>
         <p class="doc-path-line" :class="{ 'is-error': !snapshotAsOfView.ok }">
@@ -381,7 +381,7 @@ const semanticsBadge = computed(() => {
 
       <section class="pi-lab-card" aria-live="polite">
         <div class="doc-card-head">
-          <h4>分叉子对话 conv 11 的新基值（fork @ seq {{ cursorSeq }}）</h4>
+          <h4>{{ copy.formatForkChildHeading(cursorSeq) }}</h4>
           <span class="pi-chip" :class="forkChildView.tone">{{ forkChildView.docId }}</span>
         </div>
         <p class="doc-sub-note">{{ forkChildView.versionNote }}</p>
@@ -391,8 +391,7 @@ const semanticsBadge = computed(() => {
     </div>
 
     <div class="pi-lab-invariant tone-teal">
-      <strong>语义永久性与懒迁移不变量：</strong>
-      <code>kind</code>、<code>scope</code>、<code>history</code>、<code>fork</code> 一经存储即不可更改（篡改语义会抛 <code>does not match the supplied definition semantics</code>）；仅值结构可通过提升 <code>version</code> 与 <code>migrate()</code> 演进——<code>snapshot()</code> 按需迁移不写库，首次写入落盘新版本 <code>base</code> 后，旧版本 token 将因 <code>has newer version 2 than 1</code> 被拒绝。
+      <strong>{{ copy.invariant.title }}</strong><code>kind</code>{{ copy.invariant.sep }}<code>scope</code>{{ copy.invariant.sep }}<code>history</code>{{ copy.invariant.sepLast }}<code>fork</code>{{ copy.invariant.part1 }}<code>does not match the supplied definition semantics</code>{{ copy.invariant.part2 }}<code>version</code>{{ copy.invariant.part3 }}<code>migrate()</code>{{ copy.invariant.part4 }}<code>snapshot()</code>{{ copy.invariant.part5 }}<code>base</code>{{ copy.invariant.part6 }}<code>has newer version 2 than 1</code>{{ copy.invariant.part7 }}
     </div>
   </div>
 </template>

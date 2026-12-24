@@ -19,8 +19,9 @@ import {
   type WaterfallBarLabelDetails,
   type WaterfallDataItem,
 } from '@ui-sdk/vue/waterfall'
+import { useLocalizedCopy } from '../../lib/i18n'
+import { PI_PARALLEL_BATCH_LAB_COPY, type ExecMode } from './PiParallelBatchLab.i18n'
 
-type ExecMode = 'parallel' | 'sequential'
 type TerminateMode = 'none' | 'only-a' | 'all'
 
 interface BatchSpan {
@@ -45,6 +46,8 @@ const CALLS = [
   { id: 'B' as const, tool: 'stat_fast', execMs: 5, prepMs: 2 },
   { id: 'C' as const, tool: 'grep_mid', execMs: 20, prepMs: 2 },
 ]
+
+const copy = useLocalizedCopy(PI_PARALLEL_BATCH_LAB_COPY)
 
 const configMode = ref<ExecMode>('parallel')
 const blockB = ref(false)
@@ -119,6 +122,7 @@ function applyPreset(name: 'default' | 'block-b' | 'b-seq' | 'only-a-term' | 'al
 }
 
 const simulation = computed(() => {
+  const t = copy.value
   const spans: BatchSpan[] = []
   const arrivals: ArrivalItem[] = []
   let cursor = 0
@@ -133,10 +137,10 @@ const simulation = computed(() => {
       const isBlocked = c.id === 'B' && blockB.value
       spans.push({
         value: `prep-${c.id}`,
-        label: `预检 ${c.id} (${c.tool})`,
+        label: t.prepSpanLabel(c.id, c.tool),
         start,
         duration: dur,
-        tag: isBlocked ? '被拦截' : '串行预检',
+        tag: isBlocked ? t.tagBlocked : t.tagSerialPrep,
         color: isBlocked ? 'var(--pi-rose-border)' : 'var(--pi-amber-border)',
       })
       if (isBlocked) {
@@ -144,7 +148,7 @@ const simulation = computed(() => {
           id: 'B',
           tool: c.tool,
           timeMs: cursor,
-          reason: '预检期间被 beforeToolCall 阻断，立即发出 tool_execution_end',
+          reason: t.reasonBlockedParallel,
           tone: 'rose',
         })
       }
@@ -160,7 +164,7 @@ const simulation = computed(() => {
       if (end > maxEnd) maxEnd = end
       spans.push({
         value: `exec-${c.id}`,
-        label: `执行 ${c.id} (${c.execMs}ms)`,
+        label: t.execSpanLabel(c.id, c.execMs),
         start: execStart,
         duration: c.execMs,
         tag: `${c.execMs}ms`,
@@ -170,7 +174,7 @@ const simulation = computed(() => {
         id: c.id,
         tool: c.tool,
         timeMs: end,
-        reason: `Promise.all 并发完成（耗时 ${c.execMs}ms）`,
+        reason: t.reasonParallelDone(c.execMs),
         tone: 'green',
       })
     }
@@ -180,10 +184,10 @@ const simulation = computed(() => {
 
     spans.push({
       value: 'commit',
-      label: '写入 toolResult [A→B→C]',
+      label: t.commitLabelParallel,
       start: maxEnd,
       duration: 3,
-      tag: '源码序',
+      tag: t.tagSourceOrder,
       color: 'var(--pi-indigo-border)',
     })
 
@@ -196,10 +200,10 @@ const simulation = computed(() => {
     cursor += c.prepMs
     spans.push({
       value: `prep-${c.id}`,
-      label: `预检 ${c.id} (${c.tool})`,
+      label: t.prepSpanLabel(c.id, c.tool),
       start: prepStart,
       duration: c.prepMs,
-      tag: isBlocked ? '被拦截' : '预检',
+      tag: isBlocked ? t.tagBlocked : t.tagPrep,
       color: isBlocked ? 'var(--pi-rose-border)' : 'var(--pi-amber-border)',
     })
 
@@ -208,7 +212,7 @@ const simulation = computed(() => {
         id: 'B',
         tool: c.tool,
         timeMs: cursor,
-        reason: '顺序模式预检拦截，跳过 execute() 立即发出',
+        reason: t.reasonBlockedSequential,
         tone: 'rose',
       })
     } else {
@@ -216,7 +220,7 @@ const simulation = computed(() => {
       cursor += c.execMs
       spans.push({
         value: `exec-${c.id}`,
-        label: `执行 ${c.id} (${c.execMs}ms)`,
+        label: t.execSpanLabel(c.id, c.execMs),
         start: execStart,
         duration: c.execMs,
         tag: `${c.execMs}ms`,
@@ -226,7 +230,7 @@ const simulation = computed(() => {
         id: c.id,
         tool: c.tool,
         timeMs: cursor,
-        reason: `顺序模式逐个执行完成（t=${cursor}ms）`,
+        reason: t.reasonSequentialDone(cursor),
         tone: 'green',
       })
     }
@@ -234,10 +238,10 @@ const simulation = computed(() => {
 
   spans.push({
     value: 'commit',
-    label: 'turn_end toolResults=[A,B,C]',
+    label: t.commitLabelSequential,
     start: cursor,
     duration: 3,
-    tag: '源码序',
+    tag: t.tagSourceOrder,
     color: 'var(--pi-indigo-border)',
   })
 
@@ -254,125 +258,127 @@ const waterfallItems = computed<WaterfallDataItem[]>(() =>
 )
 
 const terminateStatus = computed(() => {
+  const t = copy.value
   const aTerm = terminateMode.value === 'only-a' || terminateMode.value === 'all'
   const bTerm = terminateMode.value === 'all' && !blockB.value
   const cTerm = terminateMode.value === 'all'
   const batchTerminates = aTerm && bTerm && cTerm
   return {
     items: [
-      { id: 'A', terminate: aTerm, note: aTerm ? 'terminate: true' : '未设置' },
+      { id: 'A', terminate: aTerm, note: aTerm ? t.termSet : t.termUnset },
       {
         id: 'B',
         terminate: bTerm,
-        note: blockB.value ? '预检阻断错误结果（无 terminate）' : bTerm ? 'terminate: true' : '未设置',
+        note: blockB.value ? t.termBlockedNoTerminate : bTerm ? t.termSet : t.termUnset,
       },
-      { id: 'C', terminate: cTerm, note: cTerm ? 'terminate: true' : '未设置' },
+      { id: 'C', terminate: cTerm, note: cTerm ? t.termSet : t.termUnset },
     ],
     batchTerminates,
   }
 })
 
 const invariantBanner = computed<{ text: string; tone: 'teal' | 'amber' | 'rose' }>(() => {
+  const t = copy.value
   if (bSequential.value && configMode.value === 'parallel') {
     return {
-      text: `只要批内任一工具（此处 B）声明 executionMode: "sequential"，executeToolCalls (:508) 会将整批降级为顺序执行（总耗时升至 ${simulation.value.totalMs}ms），到达序与源码序同为 A → B → C。`,
+      text: t.bannerDowngraded(simulation.value.totalMs),
       tone: 'amber',
     }
   }
   if (blockB.value && effectiveMode.value === 'parallel') {
     return {
-      text: '预检按源码序串行执行：B 被 tool_call 拦截后在 Promise.all 之前就立即发出 tool_execution_end，到达序为 B(预检拦截) → C → A，但写入 transcript 的 toolResult 仍严格为 A → B → C！',
+      text: t.bannerBlockedParallel,
       tone: 'rose',
     }
   }
   if (terminateMode.value === 'only-a') {
     return {
-      text: 'shouldTerminateToolBatch (:689) 要求批内「每一个」已最终确定的结果都设 terminate: true；仅 A 设置时，整批不会提前终止，循环仍继续请求下一轮模型！',
+      text: t.bannerOnlyATerm,
       tone: 'amber',
     }
   }
   if (terminateStatus.value.batchTerminates) {
     return {
-      text: 'A、B、C 三个最终结果全部携带 terminate: true → shouldTerminateToolBatch 返回 true，写入 toolResult [A→B→C] 后直接结束运行，不再发起下一轮模型调用。',
+      text: t.bannerAllTerm,
       tone: 'teal',
     }
   }
   if (effectiveMode.value === 'sequential') {
     return {
-      text: `顺序模式下每次调用跑完 start → prepare → execute → finalize → tool_execution_end → toolResult 后才开始下一个，总耗时 ${simulation.value.totalMs}ms，到达序与源码序一致。`,
+      text: t.bannerSequential(simulation.value.totalMs),
       tone: 'teal',
     }
   }
   return {
-    text: `默认并发批量（总耗时 ${simulation.value.totalMs}ms）：串行预检后由 Promise.all 并发执行，tool_execution_end 按完成序 B(5ms) → C(20ms) → A(40ms) 到达，写入 transcript 的 toolResult 严格保持源码序 A → B → C。`,
+    text: t.bannerDefaultParallel(simulation.value.totalMs),
     tone: 'teal',
   }
 })
 
 function getBarLabel(item: WaterfallDataItem, { start, duration }: WaterfallBarLabelDetails) {
-  return `${item.label}，起始 ${start} 毫秒，耗时 ${duration} 毫秒`
+  return copy.value.formatBarLabel(item.label, start, duration)
 }
 </script>
 
 <template>
   <div class="pi-lab">
-    <div class="pi-lab-presets" role="group" aria-label="并发批量工具场景预设">
-      <span class="pi-lab-label">如果……会怎样？</span>
-      <Button @click="applyPreset('default')">默认并发 B→C→A</Button>
-      <Button @click="applyPreset('block-b')">B 在预检被拦截</Button>
-      <Button @click="applyPreset('b-seq')">B 声明 sequential 降级整批</Button>
-      <Button @click="applyPreset('only-a-term')">仅 A 设 terminate</Button>
-      <Button @click="applyPreset('all-term')">全批设 terminate 提前结束</Button>
-      <Button @click="applyPreset('default')">重置批量状态</Button>
+    <div class="pi-lab-presets" role="group" :aria-label="copy.presetsGroupAria">
+      <span class="pi-lab-label">{{ copy.whatIfLabel }}</span>
+      <Button @click="applyPreset('default')">{{ copy.presetDefault }}</Button>
+      <Button @click="applyPreset('block-b')">{{ copy.presetBlockB }}</Button>
+      <Button @click="applyPreset('b-seq')">{{ copy.presetBSeq }}</Button>
+      <Button @click="applyPreset('only-a-term')">{{ copy.presetOnlyATerm }}</Button>
+      <Button @click="applyPreset('all-term')">{{ copy.presetAllTerm }}</Button>
+      <Button @click="applyPreset('default')">{{ copy.presetReset }}</Button>
     </div>
 
     <div class="pi-lab-controls">
       <div class="control-group">
-        <span class="pi-lab-label">toolExecution 配置</span>
+        <span class="pi-lab-label">{{ copy.toolExecutionLabel }}</span>
         <SegmentedControl
           :value="configMode"
-          aria-label="选择批量工具执行模式"
+          :aria-label="copy.execModeAria"
           @value-change="onExecModeChange"
         >
           <SegmentedControlIndicator />
-          <SegmentedControlItem value="parallel">parallel（默认）</SegmentedControlItem>
-          <SegmentedControlItem value="sequential">sequential</SegmentedControlItem>
+          <SegmentedControlItem value="parallel">{{ copy.execModeParallel }}</SegmentedControlItem>
+          <SegmentedControlItem value="sequential">{{ copy.execModeSequential }}</SegmentedControlItem>
         </SegmentedControl>
       </div>
 
       <label class="pi-field-inline">
         <Switch
           :checked="blockB"
-          aria-label="B 被 tool_call 拦截"
+          :aria-label="copy.blockBLabel"
           @checked-change="onBlockBChange"
         >
           <SwitchThumb />
         </Switch>
-        <span>B 被 tool_call 拦截</span>
+        <span>{{ copy.blockBLabel }}</span>
       </label>
 
       <label class="pi-field-inline">
         <Switch
           :checked="bSequential"
-          aria-label="B 声明 executionMode sequential"
+          :aria-label="copy.bSequentialAria"
           @checked-change="onBSequentialChange"
         >
           <SwitchThumb />
         </Switch>
-        <span>B 声明 executionMode: sequential</span>
+        <span>{{ copy.bSequentialLabel }}</span>
       </label>
 
       <div class="control-group">
-        <span class="pi-lab-label">terminate 标记</span>
+        <span class="pi-lab-label">{{ copy.terminateFlagLabel }}</span>
         <SegmentedControl
           :value="terminateMode"
-          aria-label="选择工具结果 terminate 标记"
+          :aria-label="copy.terminateModeAria"
           @value-change="onTerminateModeChange"
         >
           <SegmentedControlIndicator />
-          <SegmentedControlItem value="none">无终止标记</SegmentedControlItem>
-          <SegmentedControlItem value="only-a">仅 A 设终止</SegmentedControlItem>
-          <SegmentedControlItem value="all">全部设终止</SegmentedControlItem>
+          <SegmentedControlItem value="none">{{ copy.termNone }}</SegmentedControlItem>
+          <SegmentedControlItem value="only-a">{{ copy.termOnlyA }}</SegmentedControlItem>
+          <SegmentedControlItem value="all">{{ copy.termAll }}</SegmentedControlItem>
         </SegmentedControl>
       </div>
     </div>
@@ -381,19 +387,19 @@ function getBarLabel(item: WaterfallDataItem, { start, duration }: WaterfallBarL
       {{ invariantBanner.text }}
     </div>
 
-    <section class="pi-lab-card" aria-label="批量工具执行瀑布时间轴">
+    <section class="pi-lab-card" :aria-label="copy.waterfallCardAria">
       <div class="card-head-row">
-        <h4>三工具时序瀑布（A: 40ms · B: 5ms · C: 20ms）</h4>
+        <h4>{{ copy.waterfallHeading }}</h4>
         <div class="head-chips">
           <span class="pi-chip" :class="effectiveMode === 'parallel' ? 'teal' : 'amber'">
-            实际模式：{{ effectiveMode }}
+            {{ copy.effectiveModeChip(effectiveMode) }}
           </span>
-          <span class="pi-chip blue">总墙钟耗时：{{ simulation.totalMs }}ms</span>
+          <span class="pi-chip blue">{{ copy.totalWallTimeChip(simulation.totalMs) }}</span>
         </div>
       </div>
 
       <Waterfall
-        aria-label="A B C 三工具预检与并发执行时间轴"
+        :aria-label="copy.waterfallAria"
         :items="waterfallItems"
         :range="[0, simulation.totalMs]"
         :value="selectedSpan"
@@ -402,9 +408,9 @@ function getBarLabel(item: WaterfallDataItem, { start, duration }: WaterfallBarL
         @value-change="onSpanChange"
       >
         <WaterfallHeaderRow>
-          <WaterfallColumnHeader>阶段 / 工具</WaterfallColumnHeader>
-          <WaterfallColumnHeader>属性</WaterfallColumnHeader>
-          <WaterfallColumnHeader aria-label="时间轴">
+          <WaterfallColumnHeader>{{ copy.colPhaseTool }}</WaterfallColumnHeader>
+          <WaterfallColumnHeader>{{ copy.colAttr }}</WaterfallColumnHeader>
+          <WaterfallColumnHeader :aria-label="copy.colTimelineAria">
             <WaterfallAxis :max-ticks="5" />
           </WaterfallColumnHeader>
         </WaterfallHeaderRow>
@@ -417,8 +423,8 @@ function getBarLabel(item: WaterfallDataItem, { start, duration }: WaterfallBarL
     </section>
 
     <div class="pi-lab-grid-2">
-      <section class="pi-lab-card" aria-label="tool_execution_end 事件到达顺序">
-        <h4>TOOL_EXECUTION_END 到达序（监听器视角）</h4>
+      <section class="pi-lab-card" :aria-label="copy.arrivalCardAria">
+        <h4>{{ copy.arrivalHeading }}</h4>
         <ol class="order-list">
           <li v-for="(item, idx) in simulation.arrivals" :key="item.id" class="order-row">
             <span class="pi-chip" :class="item.tone">{{ idx + 1 }}. {{ item.id }} ({{ item.tool }})</span>
@@ -428,8 +434,8 @@ function getBarLabel(item: WaterfallDataItem, { start, duration }: WaterfallBarL
         </ol>
       </section>
 
-      <section class="pi-lab-card" aria-label="写入 transcript 的 toolResult 顺序">
-        <h4>写入 TRANSCRIPT 的 TOOLRESULT 序（始终源码序）</h4>
+      <section class="pi-lab-card" :aria-label="copy.transcriptCardAria">
+        <h4>{{ copy.transcriptHeading }}</h4>
         <ol class="order-list">
           <li v-for="(c, idx) in CALLS" :key="c.id" class="order-row">
             <span class="pi-chip" :class="c.id === 'B' && blockB ? 'rose' : 'indigo'">
@@ -438,8 +444,8 @@ function getBarLabel(item: WaterfallDataItem, { start, duration }: WaterfallBarL
             <span class="order-desc">
               {{
                 c.id === 'B' && blockB
-                  ? 'isError: true · "Tool execution was blocked"（仍排在第 2 位）'
-                  : `按助手消息中原始调用顺序第 ${idx + 1} 位写入`
+                  ? copy.transcriptBlockedDesc
+                  : copy.transcriptNormalDesc(idx + 1)
               }}
             </span>
           </li>
@@ -447,16 +453,16 @@ function getBarLabel(item: WaterfallDataItem, { start, duration }: WaterfallBarL
       </section>
     </div>
 
-    <section class="pi-lab-card terminate-card" aria-label="批量提前终止判定">
+    <section class="pi-lab-card terminate-card" :aria-label="copy.terminateCardAria">
       <div class="card-head-row">
-        <h4>SHOULDTERMINATETOOLBATCH 判定（agent-loop.ts:689）</h4>
+        <h4>{{ copy.terminateHeading }}</h4>
         <span class="pi-chip" :class="terminateStatus.batchTerminates ? 'rose' : 'teal'">
-          {{ terminateStatus.batchTerminates ? '提前结束运行 → agent_end' : '未全部设 terminate → 继续下一轮' }}
+          {{ terminateStatus.batchTerminates ? copy.terminateChipEarlyEnd : copy.terminateChipContinue }}
         </span>
       </div>
       <div class="term-grid">
         <div v-for="t in terminateStatus.items" :key="t.id" class="term-item">
-          <span class="pi-chip" :class="t.terminate ? 'amber' : 'gray'">工具 {{ t.id }}</span>
+          <span class="pi-chip" :class="t.terminate ? 'amber' : 'gray'">{{ copy.toolChip(t.id) }}</span>
           <span>{{ t.note }}</span>
         </div>
       </div>

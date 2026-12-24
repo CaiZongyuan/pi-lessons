@@ -21,19 +21,7 @@ Pi Durable `v1.11.0` fixes both with **typed documents requiring explicit `check
 
 Every piece of structured state in Pi Durable is declared with a typed token via **`defineDoc<T>()`** (singleton) or **`defineDocFamily<T, Seed>()`** (keyed map) in `packages/durable/src/types.ts:75`:
 
-```ts
-export const PlanDoc = defineDoc<PlanState>({
-  kind: "app.plan",
-  version: 2,
-  scope: "conversation",    // "session" | "conversation" | "task"
-  history: "rewindable",    // "latest" | "rewindable" (conversation docs only)
-  fork: "asOf",             // "asOf" | "current" | "initial"
-  initial: () => ({ steps: [] }),
-  migrate: (old, fromVersion) => ({ ...old, steps: old.steps ?? [] }),
-  // REQUIRED in v1.11.0: controls Base vs Delta compaction!
-  checkpointWhen: (_value, _ops, { deltasSinceBase }) => deltasSinceBase >= 50,
-});
-```
+<<< @/snippets/pi-durable/define-doc.ts
 
 ### Semantics Matrix
 

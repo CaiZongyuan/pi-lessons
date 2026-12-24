@@ -15,8 +15,9 @@ import {
   StepperTrigger,
 } from '@ui-sdk/vue/stepper'
 import { Switch, SwitchThumb } from '@ui-sdk/vue/switch'
+import { useLocalizedCopy } from '../../lib/i18n'
+import { ROAM_HARNESS_CODEMODE_LAB_COPY, type StageId } from './RoamHarnessCodemodeLab.i18n'
 
-type StageId = 'sidebar' | 'wake' | 'codemode' | 'park' | 'resume'
 type Tone = 'blue' | 'teal' | 'violet' | 'green' | 'forest' | 'amber' | 'plum' | 'indigo' | 'rose' | 'gray'
 
 interface StageMeta {
@@ -26,16 +27,27 @@ interface StageMeta {
   readonly title: string
 }
 
-const STAGES: readonly StageMeta[] = [
-  { id: 'sidebar', index: 1, short: '1. 侧边栏浏览', title: '1. 侧边栏浏览（仅读 Server）' },
-  { id: 'wake', index: 2, short: '2. 唤醒 Worker', title: '2. 用户发消息 → 唤醒 Worker' },
-  { id: 'codemode', index: 3, short: '3. Code Mode 脚本', title: '3. Code Mode 执行脚本' },
-  { id: 'park', index: 4, short: '4. 审批挂起与休眠', title: '4. beforeTool 审批挂起与休眠' },
-  { id: 'resume', index: 5, short: '5. 重放续跑提交', title: '5. 审批通过 → 重放续跑' },
+const STAGE_ORDER: readonly { readonly id: StageId; readonly index: number }[] = [
+  { id: 'sidebar', index: 1 },
+  { id: 'wake', index: 2 },
+  { id: 'codemode', index: 3 },
+  { id: 'park', index: 4 },
+  { id: 'resume', index: 5 },
 ]
 
 const WORKER_BUDGET_MIB = 55
 const QUICKJS_CAP_MIB = 64
+
+const copy = useLocalizedCopy(ROAM_HARNESS_CODEMODE_LAB_COPY)
+
+const stages = computed<readonly StageMeta[]>(() =>
+  STAGE_ORDER.map((item) => ({
+    id: item.id,
+    index: item.index,
+    short: copy.value.stages[item.id].short,
+    title: copy.value.stages[item.id].title,
+  })),
+)
 
 const stage = ref<StageId>('codemode')
 const disableBash = ref<boolean>(false)
@@ -56,6 +68,7 @@ function resetLab() {
 }
 
 const view = computed(() => {
+  const c = copy.value
   const s = stage.value
   const noBash = disableBash.value
   const gate = approvalGate.value
@@ -143,16 +156,16 @@ const view = computed(() => {
       call: 'await tools.read({ path: "src/app.ts" })',
       badge:
         s === 'sidebar' || s === 'wake'
-          ? '尚未运行'
+          ? c.readCall.badgeIdle
           : s === 'codemode'
-            ? '已执行 · 结果写入 Durable 缓存'
+            ? c.readCall.badgeCodemode
             : s === 'park'
               ? gate
-                ? '结果已持久化（休眠保留）'
-                : '已执行并缓存'
+                ? c.readCall.badgeParkGated
+                : c.readCall.badgeParkUngated
               : gate
-                ? 'Durable 缓存重放 · 0 次重复 I/O'
-                : '已完成',
+                ? c.readCall.badgeResumeGated
+                : c.readCall.badgeResumeUngated,
       tone:
         s === 'sidebar' || s === 'wake'
           ? 'gray'
@@ -161,24 +174,24 @@ const view = computed(() => {
             : 'teal',
       note:
         s === 'resume' && gate
-          ? '重新执行脚本时直接命中 Durable 历史记录，绝不重复读取磁盘。'
-          : '只读调用产生确定性回执并随 Durable 检查点落盘。',
+          ? c.readCall.noteResumeGated
+          : c.readCall.noteDefault,
     },
     {
       id: 'write',
       call: 'await tools.write({ path: "src/app.ts", content })',
       badge:
         s === 'sidebar' || s === 'wake'
-          ? '尚未运行'
+          ? c.writeCall.badgeIdle
           : s === 'codemode'
             ? gate
-              ? '命中 beforeTool 审批钩子'
-              : '直接执行写入'
+              ? c.writeCall.badgeCodemodeGated
+              : c.writeCall.badgeCodemodeUngated
             : s === 'park'
               ? gate
-                ? '已挂起等待 RequestSettled'
-                : '无闸门 · 直接写入完成'
-              : '审批通过 · 执行写入完成',
+                ? c.writeCall.badgeParkGated
+                : c.writeCall.badgeParkUngated
+              : c.writeCall.badgeResume,
       tone:
         s === 'sidebar' || s === 'wake'
           ? 'gray'
@@ -187,20 +200,20 @@ const view = computed(() => {
             : 'forest',
       note:
         gate && (s === 'codemode' || s === 'park')
-          ? 'beforeTool 签发人工 Request (notice: false)，任务停泊于 RequestSettled，零内存等待人工决定。'
-          : '写入工具执行并把结果条目提交到持久会话日志。',
+          ? c.writeCall.noteGated
+          : c.writeCall.noteDefault,
     },
     {
       id: 'widget',
-      call: 'await tools.pi__html_widgets__widget__make({ title: "改动预览" })',
+      call: `await tools.pi__html_widgets__widget__make({ title: "${c.widgetCallTitle}" })`,
       badge:
         s === 'resume'
-          ? '已执行 · 渲染不透明沙箱组件'
+          ? c.widgetCall.badgeResume
           : s === 'park' && !gate
-            ? '无闸门 · 连续执行完成'
-            : '等待 write 完成后继续',
+            ? c.widgetCall.badgeParkUngated
+            : c.widgetCall.badgeWaiting,
       tone: s === 'resume' || (s === 'park' && !gate) ? 'forest' : 'gray',
-      note: '脚本续跑后在同一 Code Mode 任务内生成交互式 HTML Widget，并通过 OwnAgent(incarnation, seq) 回报 Observed 状态。',
+      note: c.widgetCall.note,
     },
   ]
 
@@ -208,28 +221,21 @@ const view = computed(() => {
   let invariantTone: 'teal' | 'amber' | 'rose' = 'teal'
 
   if (s === 'sidebar') {
-    invariant =
-      '按需拉起与 Desired/Observed 分离：仅浏览侧边栏时，Server 直接提供 AgentKind 摘要而不启动任何 Session Worker（Worker USS = 0 MiB），确保数百个历史会话几乎零内存驻留。'
+    invariant = c.invariants.sidebar
   } else if (s === 'wake') {
-    invariant =
-      'LocalRunner 仅在用户真正发言时以 WORKER_V8_FLAGS 拉起 Worker（~38 MiB < 55 MiB 预算）；同时把 Acting（thingTools 工具执行）与 Shaping（thingHarness 提示词与绑定裁剪）严格分层。'
+    invariant = c.invariants.wake
   } else if (s === 'codemode') {
-    invariant =
-      'Code Mode 延迟启动 64 MiB 堆上限的 QuickJS WASI worker_thread（仅在实际跑脚本时分配）；每次工具调用都会经宿主 Durable 账本留痕，为后续断点续跑提供缓存基础。'
+    invariant = c.invariants.codemode
   } else if (s === 'park') {
     if (gate) {
       invariantTone = 'amber'
-      invariant =
-        '审批挂起零内存驻留：beforeTool 抛出人工 Request（notice: false）并将 Durable 任务停泊在 RequestSettled；QuickJS 线程立即退出、空闲 Worker 可整进程休眠（0 MiB），等几小时后审批通过再精确恢复。'
+      invariant = c.invariants.parkGated
     } else {
       invariantTone = 'teal'
-      invariant =
-        '已关闭 beforeTool 人工审批闸门：脚本不进入 RequestSettled 停泊，QuickJS 线程（22 MiB）与 Worker（42 MiB）持续驻留内存并直接贯穿执行 write 与 widget__make。'
+      invariant = c.invariants.parkUngated
     }
   } else {
-    invariant = gate
-      ? 'Durable 重放续跑不变量：审批通过唤醒新代次 Worker（incarnation: 2），QuickJS 重跑脚本时直接重放已缓存的 tools.read 结果而不重复触发副作用，再执行获批的 tools.write 与 widget__make 并通过 OwnAgent 提交 Observed 状态。'
-      : '执行收尾不变量：所有工具结果与 Observed 状态通过 OwnAgent(incarnation, seq) 原子汇报回 Server，侧边栏无需轮询 Worker 即可看到最终摘要。'
+    invariant = gate ? c.invariants.resumeGated : c.invariants.resumeUngated
   }
 
   return {
@@ -251,23 +257,23 @@ const view = computed(() => {
     <Stepper
       :value="stage"
       :linear="false"
-      aria-label="Session Worker 与 Code Mode 五阶段生命周期"
+      :aria-label="copy.stepperAria"
       @value-change="onStageChange"
     >
       <StepperList>
-        <StepperItem v-for="item in STAGES" :key="item.id" :value="item.id">
+        <StepperItem v-for="item in stages" :key="item.id" :value="item.id">
           <StepperTrigger>
             <StepperIndicator aria-hidden="true">{{ item.index }}</StepperIndicator>
           </StepperTrigger>
           <StepperTitle>{{ item.short }}</StepperTitle>
-          <StepperSeparator v-if="item.index < STAGES.length" />
+          <StepperSeparator v-if="item.index < stages.length" />
         </StepperItem>
       </StepperList>
 
       <div class="harness-nav-row">
-        <StepperPrevious>上一步</StepperPrevious>
-        <StepperNext data-variant="solid">下一步</StepperNext>
-        <Button @click="resetLab">重置生命周期</Button>
+        <StepperPrevious>{{ copy.prevStep }}</StepperPrevious>
+        <StepperNext data-variant="solid">{{ copy.nextStep }}</StepperNext>
+        <Button @click="resetLab">{{ copy.resetBtn }}</Button>
       </div>
     </Stepper>
 
@@ -275,32 +281,34 @@ const view = computed(() => {
       <label class="pi-field-inline">
         <Switch
           :checked="disableBash"
-          aria-label="工具开关：关闭 bash (pi.tools.coding)"
+          :aria-label="copy.disableBashAria"
           @checked-change="(v: boolean) => (disableBash = v)"
         >
           <SwitchThumb />
         </Switch>
-        <span>工具开关：关闭 <code>bash</code> (<code>pi.tools.coding</code>)</span>
+        <span>
+          {{ copy.disableBashLabel.prefix }}<code>bash</code>{{ copy.disableBashLabel.mid }}<code>pi.tools.coding</code>{{ copy.disableBashLabel.suffix }}
+        </span>
       </label>
 
       <label class="pi-field-inline">
         <Switch
           :checked="approvalGate"
-          aria-label="注入 beforeTool 人工审批闸门"
+          :aria-label="copy.approvalGateAria"
           @checked-change="(v: boolean) => (approvalGate = v)"
         >
           <SwitchThumb />
         </Switch>
-        <span>注入 <code>beforeTool</code> 人工审批闸门</span>
+        <span>{{ copy.approvalGateLabel.prefix }}<code>beforeTool</code>{{ copy.approvalGateLabel.suffix }}</span>
       </label>
     </div>
 
     <div class="pi-lab-grid-2">
       <section class="pi-lab-card">
         <div class="card-head">
-          <h4>SESSION WORKER USS 内存预算</h4>
+          <h4>{{ copy.workerCardHeading }}</h4>
           <span class="pi-chip" :class="view.workerUssMib === 0 ? 'teal' : 'blue'">
-            {{ view.workerUssMib === 0 ? '休眠 / 未启动' : '运行中 (WORKER_V8_FLAGS)' }}
+            {{ view.workerUssMib === 0 ? copy.workerIdleChip : copy.workerRunningChip }}
           </span>
         </div>
         <Meter
@@ -310,7 +318,7 @@ const view = computed(() => {
           :data-state="view.workerUssMib >= 48 ? 'suboptimal' : undefined"
         >
           <div class="meter-head">
-            <MeterLabel class="pi-lab-label">Worker USS 相对 55 MiB 预算</MeterLabel>
+            <MeterLabel class="pi-lab-label">{{ copy.workerMeterLabel }}</MeterLabel>
             <MeterValue class="mono-val">{{ view.workerUssMib }} / {{ WORKER_BUDGET_MIB }} MiB</MeterValue>
           </div>
           <MeterTrack>
@@ -321,9 +329,9 @@ const view = computed(() => {
 
       <section class="pi-lab-card">
         <div class="card-head">
-          <h4>CODE MODE QUICKJS WASI 堆上限</h4>
+          <h4>{{ copy.quickJsCardHeading }}</h4>
           <span class="pi-chip" :class="view.quickJsMib === 0 ? 'gray' : 'indigo'">
-            {{ view.quickJsMib === 0 ? 'worker_thread 未驻留' : '懒加载运行中' }}
+            {{ view.quickJsMib === 0 ? copy.quickJsIdleChip : copy.quickJsRunningChip }}
           </span>
         </div>
         <Meter
@@ -333,7 +341,7 @@ const view = computed(() => {
           :data-state="view.quickJsMib >= 52 ? 'suboptimal' : undefined"
         >
           <div class="meter-head">
-            <MeterLabel class="pi-lab-label">QuickJS WASI 堆相对 64 MiB 上限</MeterLabel>
+            <MeterLabel class="pi-lab-label">{{ copy.quickJsMeterLabel }}</MeterLabel>
             <MeterValue class="mono-val">{{ view.quickJsMib }} / {{ QUICKJS_CAP_MIB }} MiB</MeterValue>
           </div>
           <MeterTrack>
@@ -346,7 +354,7 @@ const view = computed(() => {
     <div class="pi-lab-grid-2">
       <section class="pi-lab-card">
         <div class="card-head">
-          <h4>DESIRED 状态（SERVER 权威意图）</h4>
+          <h4>{{ copy.desiredCardHeading }}</h4>
           <span class="pi-chip blue">AgentKind · Server</span>
         </div>
         <pre class="pi-code-mini">{{ view.desiredJson }}</pre>
@@ -354,40 +362,40 @@ const view = computed(() => {
 
       <section class="pi-lab-card">
         <div class="card-head">
-          <h4>OBSERVED 状态（WORKER · OWNAGENT）</h4>
+          <h4>{{ copy.observedCardHeading }}</h4>
           <span class="pi-chip teal">OwnAgent (incarnation, seq)</span>
         </div>
         <pre class="pi-code-mini">{{ view.observedJson }}</pre>
       </section>
     </div>
 
-    <section class="pi-lab-card" aria-label="Acting 与 Shaping 分层及 Code Mode 重放轨迹">
+    <section class="pi-lab-card" :aria-label="copy.shapingSectionAria">
       <div class="card-head">
-        <h4>ACTING (THINGTOOLS) vs SHAPING (THINGHARNESS) 实时投影</h4>
+        <h4>{{ copy.shapingCardHeading }}</h4>
         <span class="pi-chip" :class="disableBash ? 'amber' : 'forest'">
-          {{ disableBash ? 'thingHarness 已重算：bash 已从提示词与绑定移除' : '全量编码工具可用（含 bash）' }}
+          {{ disableBash ? copy.shapingChipDisabled : copy.shapingChipFull }}
         </span>
       </div>
 
       <div class="shaping-split">
         <div class="shaping-col">
-          <span class="pi-lab-label">Acting · thingTools 注册工具</span>
+          <span class="pi-lab-label">{{ copy.actingColLabel }}</span>
           <div class="chip-wrap">
             <span v-for="t in view.actingTools" :key="t" class="pi-chip blue">{{ t }}</span>
-            <span v-if="disableBash" class="pi-chip rose strike-chip">bash (已关闭)</span>
+            <span v-if="disableBash" class="pi-chip rose strike-chip">{{ copy.bashDisabledChip }}</span>
           </div>
         </div>
         <div class="shaping-col">
-          <span class="pi-lab-label">Shaping · thingHarness 注入 Code Mode 绑定</span>
+          <span class="pi-lab-label">{{ copy.shapingColLabel }}</span>
           <div class="chip-wrap">
             <span v-for="b in view.shapingBindings" :key="b" class="pi-chip violet">{{ b }}</span>
-            <span v-if="disableBash" class="pi-chip rose strike-chip">tools.bash (已裁剪)</span>
+            <span v-if="disableBash" class="pi-chip rose strike-chip">{{ copy.toolsBashPrunedChip }}</span>
           </div>
         </div>
       </div>
 
       <div class="trace-section">
-        <span class="pi-lab-label">Code Mode 脚本调用与 Durable 重放轨迹</span>
+        <span class="pi-lab-label">{{ copy.traceSectionLabel }}</span>
         <ol class="call-trace">
           <li v-for="item in view.scriptCalls" :key="item.id" class="trace-item">
             <div class="trace-top">
@@ -409,7 +417,7 @@ const view = computed(() => {
       :class="`tone-${view.invariantTone}`"
       aria-live="polite"
     >
-      <strong>Worker 与 Code Mode 不变量：</strong>{{ view.invariant }}
+      <strong>{{ copy.invariantLead }}</strong>{{ view.invariant }}
     </motion.div>
   </div>
 </template>

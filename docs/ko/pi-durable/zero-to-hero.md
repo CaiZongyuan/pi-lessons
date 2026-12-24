@@ -175,8 +175,8 @@ async function runToolSandwiched(store: MiniDurableStore, taskId: string, tool: 
 
 그 해답이 세 번째 책 **Pi Roam**입니다.
 
-- 다음 단계 → [Pi Roam · Lesson 0: 단일 프로세스에서 “1인 1 Pi” 플랫폼으로](/ko/pi-roam/zero-to-hero)
+- 1장으로 이어가기 → [Ch 01: 원자 커밋 게이트와 17-커밋 턴](/ko/pi-durable/ch01/atomic-commit-gate)
+- 3권으로 이어가기 → [Pi Roam · Lesson 0: 단일 프로세스에서 “1인 1 Pi” 플랫폼으로](/ko/pi-roam/zero-to-hero)
 - 이 책의 로드맵으로 → [Pi Durable 홈](/ko/pi-durable/)
-- 전 11장 상세 레퍼런스 (중국어 간체 완역판) → [`/zh-CN/pi-durable/`](/zh-CN/pi-durable/)
 
 > **Sources:** `packages/durable/docs/spec.md`, `packages/durable/docs/group-commit.md`, `packages/durable/src/types.ts`, `packages/durable/src/harness/tool.ts`, `packages/durable/src/harness/transcript.ts`, `packages/durable/src/harness/registry-reader.ts`, `packages/durable/src/storage/store/storage.ts`, `packages/env/docs/protocol.md`, `packages/env/daemon/src/`

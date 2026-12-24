@@ -9,9 +9,10 @@ import {
 } from '@ui-sdk/vue/hover-card'
 import { GLOSSARY_ENTRIES, type GlossaryEntry } from '../lib/glossary'
 import { useI18n } from '../lib/i18n'
+import { withLocalePrefix } from '../lib/locale-routes'
 
 const { page } = useData()
-const { locale, t, localizePath } = useI18n()
+const { locale, t } = useI18n()
 const card = createHoverCardController<GlossaryEntry>()
 const TermContent = HoverCardContent<GlossaryEntry>
 
@@ -30,19 +31,8 @@ const terms = computed(() => {
 })
 
 function termHref(item: GlossaryEntry) {
-  if (locale.value === 'en') {
-    return withBase(item.linkEn || item.link)
-  }
-  if (locale.value === 'ja' || locale.value === 'ko') {
-    const bookRoot =
-      item.book === 'Pi Roam'
-        ? '/pi-roam/zero-to-hero'
-        : item.book === 'Pi Durable'
-          ? '/pi-durable/zero-to-hero'
-          : '/pi-agent/zero-to-hero'
-    return withBase(localizePath(bookRoot))
-  }
-  return withBase(localizePath(item.link))
+  const bare = locale.value === 'zh-CN' ? item.link : item.linkEn || item.link
+  return withBase(withLocalePrefix(locale.value, bare))
 }
 </script>
 

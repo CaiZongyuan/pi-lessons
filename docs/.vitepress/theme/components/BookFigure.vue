@@ -48,7 +48,11 @@ const detail = ref<FigureDetailData | null>(null)
 const glyphs = ref<Record<string, string>>({})
 const active = ref<string | null>(null)
 const vectorNativeZoom = ref(false)
-const { t } = useI18n()
+const { locale, t } = useI18n()
+const resolvedTitle = computed(() => {
+  if (labEntry.value) return labEntry.value.titles[locale.value] || fig.value?.title || ''
+  return fig.value?.title || ''
+})
 let observer: IntersectionObserver | null = null
 
 const nodes = computed<any[]>(() => detail.value?.nodes || [])
@@ -155,7 +159,7 @@ function key(e: KeyboardEvent, n: any) {
     v-if="fig && labEntry && labComponent"
     :id="fig.id"
     :label="fig.label"
-    :title="fig.title"
+    :title="resolvedTitle"
     :page="fig.page"
     :source="fig.source"
     :caption="fig.caption"
@@ -171,16 +175,16 @@ function key(e: KeyboardEvent, n: any) {
       <div ref="rootRef" class="static-vector-wrap">
         <template v-if="detail && nodes.length">
           <div class="diagram-bar">
-            <p class="figure-help">选择图中节点查看说明 · 方向键切换</p>
+            <p class="figure-help">{{ t.figureSelectHint }}</p>
             <Toggle
               v-model="vectorNativeZoom"
               class="diagram-zoom-toggle"
-              :aria-label="`${fig.title} 切换原比例缩放`"
+              :aria-label="`${resolvedTitle} ${t.figureZoomToggleAria}`"
             >
-              {{ vectorNativeZoom ? '适应页面宽度' : '1:1 原比例' }}
+              {{ vectorNativeZoom ? t.figureZoomFit : t.figureZoomNative }}
             </Toggle>
           </div>
-          <div class="native-diagram-scroll" tabindex="0" :aria-label="`${fig.title}，矢量结构图`">
+          <div class="native-diagram-scroll" tabindex="0" :aria-label="`${resolvedTitle}${t.figureVectorAriaSuffix}`">
             <svg
               class="native-diagram"
               :class="{ 'dark-canvas': (detail.theme || fig.theme) === 'dark', 'is-native-zoom': vectorNativeZoom }"
@@ -324,11 +328,11 @@ function key(e: KeyboardEvent, n: any) {
               <strong>{{ String(picked.label).split('\n')[0] || picked.ariaLabel || picked.id }}</strong>
               <p>{{ picked.detail || String(picked.label).replaceAll('\n', ' · ') }}</p>
             </template>
-            <p v-else>图中结构与原书对应。选择节点可逐项阅读，方向键可快速切换。</p>
+            <p v-else>{{ t.figureSelectHintShort }}</p>
           </div>
         </template>
         <div v-else class="figure-lazy-fallback">
-          <Button @click="ensureDetailLoaded">加载原书矢量结构图</Button>
+          <Button @click="ensureDetailLoaded">{{ t.figureLoadVector }}</Button>
         </div>
       </div>
     </template>
@@ -351,20 +355,20 @@ function key(e: KeyboardEvent, n: any) {
 
     <template v-if="fig.kind !== 'original' && fig.hasNodes">
       <div class="diagram-bar">
-        <p class="figure-help">选择图中节点查看说明 · 方向键切换</p>
+        <p class="figure-help">{{ t.figureSelectHint }}</p>
         <Toggle
           v-model="vectorNativeZoom"
           class="diagram-zoom-toggle"
-          :aria-label="`${fig.title} 切换原比例缩放`"
+          :aria-label="`${fig.title} ${t.figureZoomToggleAria}`"
         >
-          {{ vectorNativeZoom ? '适应页面宽度' : '1:1 原比例' }}
+          {{ vectorNativeZoom ? t.figureZoomFit : t.figureZoomNative }}
         </Toggle>
       </div>
       <div
         v-if="detail && nodes.length"
         class="native-diagram-scroll"
         tabindex="0"
-        :aria-label="`${fig.title}，矢量结构图`"
+        :aria-label="`${fig.title}${t.figureVectorAriaSuffix}`"
       >
         <svg
           class="native-diagram"
@@ -512,7 +516,7 @@ function key(e: KeyboardEvent, n: any) {
           <strong>{{ String(picked.label).split('\n')[0] || picked.ariaLabel || picked.id }}</strong>
           <p>{{ picked.detail || String(picked.label).replaceAll('\n', ' · ') }}</p>
         </template>
-        <p v-else>选择图中节点可逐项查看说明，方向键可快速切换。</p>
+        <p v-else>{{ t.figureSelectHintShort }}</p>
       </div>
     </template>
 
@@ -520,12 +524,12 @@ function key(e: KeyboardEvent, n: any) {
       <div class="crash-grid">
         <div class="crash-lane">
           <span class="pi-chip blue">Before SIGKILL</span>
-          <p><code>deploy</code> 工具已执行第 1–6 / 10 步并分批提交进度日志；<code>fetch_report</code>（<code>replay: "safe"</code>）同步运行中。</p>
+          <p>{{ t.figureCrashBefore }}</p>
         </div>
-        <div class="pi-crash-line">SIGKILL / 进程强杀</div>
+        <div class="pi-crash-line">{{ t.figureCrashLine }}</div>
         <div class="crash-lane">
           <span class="pi-chip teal">Reopen + resume()</span>
-          <p>新进程读取持久化检查点：<code>deploy</code>（<code>unsafe</code>）保留 6 行输出并合成 <code>interrupted</code>；<code>fetch_report</code>（<code>safe</code>）安全从头重跑，对话零丢失。</p>
+          <p>{{ t.figureCrashAfter }}</p>
         </div>
       </div>
     </div>
@@ -558,7 +562,9 @@ function key(e: KeyboardEvent, n: any) {
     </Collapsible>
   </figure>
 
-  <div v-else class="figure-missing" role="alert">图示 {{ id }} 尚未加载。</div>
+  <div v-else class="figure-missing" role="alert">
+    {{ t.figureMissingPrefix }}{{ id }}{{ t.figureMissingSuffix }}
+  </div>
 </template>
 
 <style scoped>

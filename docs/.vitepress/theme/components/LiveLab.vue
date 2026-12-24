@@ -12,13 +12,18 @@ const props = defineProps<{
   caption?: string
 }>()
 
-const { locale } = useI18n()
+const { locale, t } = useI18n()
 const entry = computed(() => getLabEntry(props.id))
 const comp = computed(() => getLabComponent(props.id))
 const resolvedTitle = computed(() => {
   if (props.title) return props.title
   if (!entry.value) return ''
-  return locale.value === 'zh-CN' ? entry.value.title : entry.value.titleEn || entry.value.title
+  return entry.value.titles[locale.value] || entry.value.titles.en
+})
+const resolvedCaption = computed(() => {
+  if (props.caption) return props.caption
+  if (!entry.value?.captions) return undefined
+  return entry.value.captions[locale.value] || entry.value.captions.en
 })
 </script>
 
@@ -29,11 +34,13 @@ const resolvedTitle = computed(() => {
     :label="label || `LAB ${entry.figureId}`"
     :title="resolvedTitle"
     :source="source || entry.source"
-    :caption="caption || entry.caption"
+    :caption="resolvedCaption"
     :badge="entry.badge"
     :has-static-view="false"
   >
     <component :is="comp" v-bind="entry.props || {}" />
   </InteractiveFigureShell>
-  <div v-else class="figure-missing" role="alert">Interactive lab {{ id }} is not registered.</div>
+  <div v-else class="figure-missing" role="alert">
+    {{ t.labMissingPrefix }}{{ id }}{{ t.labMissingSuffix }}
+  </div>
 </template>

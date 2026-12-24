@@ -8,11 +8,17 @@ import {
   SegmentedControlItem,
 } from '@ui-sdk/vue/segmented-control'
 import { Switch, SwitchThumb } from '@ui-sdk/vue/switch'
+import { useLocalizedCopy } from '../../lib/i18n'
+import {
+  ROAM_WORLD_ACCESS_LAB_COPY,
+  type CallerId,
+  type PresetId,
+  type ThingId,
+} from './RoamWorldAccessLab.i18n'
 
-type CallerId = 'owner' | 'session-editor' | 'participant' | 'session-agent'
-type ThingId = 'project-doc' | 'coding-tools' | 'machine'
 type Tone = 'blue' | 'teal' | 'violet' | 'green' | 'forest' | 'amber' | 'plum' | 'indigo' | 'rose' | 'gray'
 
+const copy = useLocalizedCopy(ROAM_WORLD_ACCESS_LAB_COPY)
 const caller = ref<CallerId>('session-editor')
 const thing = ref<ThingId>('machine')
 
@@ -38,7 +44,7 @@ function onThingChange(v: string | null) {
   if (isThing(v)) thing.value = v
 }
 
-function applyPreset(name: 'rule-c-machine' | 'private-fence' | 'device-lock' | 'elevation-lift') {
+function applyPreset(name: PresetId) {
   if (name === 'rule-c-machine') {
     caller.value = 'session-editor'
     thing.value = 'machine'
@@ -75,6 +81,7 @@ function applyPreset(name: 'rule-c-machine' | 'private-fence' | 'device-lock' | 
 }
 
 const evalResult = computed(() => {
+  const tr = copy.value
   const c = caller.value
   const t = thing.value
   const quiet = projectQuiet.value
@@ -89,10 +96,10 @@ const evalResult = computed(() => {
   const thingHome: 'global' | 'project' = t === 'project-doc' ? 'project' : 'global'
   const thingKindLabel =
     t === 'project-doc'
-      ? 'Additive · Home: Project (Read / Edit)'
+      ? tr.thingKindLabels.projectDoc
       : t === 'coding-tools'
-        ? 'override: true · Home: Global (Use / Edit)'
-        : 'Machine · Home: Global (Read / Use[people, atLeast:editor, here:true] / Work[agents])'
+        ? tr.thingKindLabels.codingTools
+        : tr.thingKindLabels.machine
 
   let blockedAtProject = false
   let overriddenAtProject = false
@@ -105,12 +112,12 @@ const evalResult = computed(() => {
         punchedThroughByLock = true
       } else if (quiet) {
         blockedAtProject = true
-        hiddenReason = 'Project 开启 Quiet Place (showsThings = false)，阻断来自 Global 的继承'
+        hiddenReason = tr.hiddenReasons.quietPlace
       } else if (t === 'coding-tools') {
         overriddenAtProject = true
       } else {
         blockedAtProject = true
-        hiddenReason = 'Project 显式隐藏/禁用了该 Global Thing'
+        hiddenReason = tr.hiddenReasons.projectDisabledGlobal
       }
     }
   } else {
@@ -119,7 +126,7 @@ const evalResult = computed(() => {
         punchedThroughByLock = true
       } else {
         blockedAtProject = true
-        hiddenReason = 'Project 隐藏/停用了该 Additive 文档'
+        hiddenReason = tr.hiddenReasons.projectDisabledAdditive
       }
     }
   }
@@ -184,7 +191,7 @@ const evalResult = computed(() => {
       txCheckWrite = 'denied'
     } else {
       hereUncapped = true
-      grantedTicks = ['Read', 'Use (here: true · 按未封顶 through.role=editor 计算)']
+      grantedTicks = ['Read', tr.hereUncappedTick]
       txCheckWrite = 'denied'
     }
   } else {
@@ -200,29 +207,29 @@ const evalResult = computed(() => {
 
   const wireGlobalToProject: { text: string; tone: Tone } =
     thingHome === 'project'
-      ? { text: '本 Thing 始于 Project（不经过 Global 链路）', tone: 'gray' }
+      ? { text: tr.wires.globalToProject.startsAtProject, tone: 'gray' }
       : punchedThroughByLock
-        ? { text: 'Device Policy lock: true 强制穿透 Quiet Place / 覆盖禁用', tone: 'indigo' }
+        ? { text: tr.wires.globalToProject.punchedThrough, tone: 'indigo' }
         : blockedAtProject
-          ? { text: `在 Project 边界阻断（${quiet ? 'showsThings = false' : 'Project 禁用'}）`, tone: 'rose' }
+          ? { text: tr.wires.globalToProject.blocked(quiet), tone: 'rose' }
           : overriddenAtProject
-            ? { text: 'override: true 在 Project 替换为 webshop 定制版', tone: 'amber' }
-            : { text: 'Global → Project 正常继承', tone: 'teal' }
+            ? { text: tr.wires.globalToProject.overridden, tone: 'amber' }
+            : { text: tr.wires.globalToProject.normal, tone: 'teal' }
 
   const wireProjectToSession: { text: string; tone: Tone } = blockedAtProject
-    ? { text: '上游已阻断，Session 侧不可见（返回 opaque denied）', tone: 'rose' }
+    ? { text: tr.wires.projectToSession.upstreamBlocked, tone: 'rose' }
     : blockedByPrivate
-      ? { text: 'Session Private 围栏拦截自上而下继承的外部人类角色', tone: 'rose' }
+      ? { text: tr.wires.projectToSession.privateBlocked, tone: 'rose' }
       : effectiveSessionPrivate && roleAtWorkspace.startsWith('admin')
         ? {
             text: autoMarkedPrivate
-              ? 'Agent 在上游获 Elevation Admin，closeOutside() 自动为 Session 挂上 Private 围栏'
-              : 'Admin 角色穿透 Session Private 围栏',
+              ? tr.wires.projectToSession.autoPrivateAdmin
+              : tr.wires.projectToSession.adminThroughPrivate,
             tone: 'violet',
           }
         : effectiveSessionPrivate && c === 'session-agent'
-          ? { text: 'Session 自有 Agent 位于围栏内部，不受 Private 拦截', tone: 'teal' }
-          : { text: 'Project → Session 正常到达', tone: 'forest' }
+          ? { text: tr.wires.projectToSession.sessionAgentInside, tone: 'teal' }
+          : { text: tr.wires.projectToSession.normal, tone: 'forest' }
 
   let invariant = ''
   let invariantTone: 'teal' | 'amber' | 'rose' = 'teal'
@@ -230,44 +237,35 @@ const evalResult = computed(() => {
   if (denied) {
     invariantTone = 'rose'
     invariant = blockedByPrivate
-      ? 'Private 围栏不变量：将 Session 设为私有后，上方继承的人类角色（Editor / Participant）在入口被截停（仅 Admin 与会话自有 Agent 可见）；且 accessHere 对“不存在 / 已隐藏 / 无权限”一律返回完全一致的 denied，杜绝存在性侧信道（Zero Existence Oracle）。'
-      : `继承阻断不变量：${hiddenReason}。未配置 Device Policy lock: true 时，下层无法看见该 Thing，API 只返回不可区分的 opaque denied（Zero Existence Oracle）。`
+      ? tr.invariants.blockedByPrivate
+      : tr.invariants.blockedAtProject(hiddenReason)
   } else if (punchedThroughByLock) {
     invariantTone = 'amber'
-    invariant =
-      '设备策略锁不变量（lock: true）：Device Policy 锁定的 Thing 会强行穿透 Quiet Place (showsThings = false)、Project 隐藏及 override: true 覆盖，确保全局安全与合规工具在任何会话都不可被静默摘除。'
+    invariant = tr.invariants.punchedThroughByLock
   } else if (hereUncapped) {
     invariantTone = 'teal'
-    invariant =
-      'Rule (c) 与 here: true 精细授权：人类会话/项目 Editor 打开来自 Global 的 Machine 时，Thing 本体角色受 Rule (c) 封顶为 participant（无法 Edit），但 Machine.use 声明了 atLeast: editor, here: true，因此按当前工作区未封顶的 through.role = editor 授予 Use；对比切换为 Participant 时则因未达 atLeast: editor 而只得 Read。'
+    invariant = tr.invariants.hereUncapped
   } else if (autoMarkedPrivate) {
     invariantTone = 'amber'
-    invariant =
-      'Agent 提权自动封闭不变量（elevations.ts closeOutside）：为会话自有 Agent 在其 Session 之上的工作区（Project / Global）授予 Elevation Admin 后，系统自动将该 Session 标为 Private，防止外部非 Admin 借由共享会话间接驱动高权 Agent；人类提权不会触发自动 Private。'
+    invariant = tr.invariants.autoMarkedPrivate
   } else if (elevated) {
     invariantTone = 'amber'
-    invariant =
-      '临时提权不变量（Elevation Admin）：提权瞬间解除 Rule (c) 上限并放开 txCheckWrite 写入；仅当被提权方为 session agent 且作用域在 Session 之上时才自动将 Session 设为 Private。'
+    invariant = tr.invariants.elevated
   } else if (overriddenAtProject) {
     invariantTone = 'amber'
-    invariant =
-      'Additive vs override: true：编码工具集声明了 override: true，因此 Project (webshop) 可用项目定制版本覆盖 Global 定义；若为 Additive 类型，则同级叠加而不可原地篡改。'
+    invariant = tr.invariants.overriddenAtProject
   } else if (c === 'session-agent') {
     invariantTone = 'teal'
-    invariant =
-      '会话自有 Agent（audience: agents · Session Editor）位于 Session 边界内不受 Private 阻断；打开上游 Thing 时同样受 Rule (c) 封顶至 participant（txCheckWrite 拒绝写上游 Thing），并在 Machine 上通过 for: "agents" 的 Work tick 运行命令。'
+    invariant = tr.invariants.sessionAgent
   } else if (ruleCCapped) {
     invariantTone = 'amber'
-    invariant =
-      'Rule (c) 封顶生效：子工作区的 Editor 打开祖先工作区的普通 Thing 时，有效角色被封顶为 participant（仅 Read/Use，txCheckWrite: denied），无法修改上游定义；切换到 Machine 可观察 here: true 如何按未封顶 through.role 授予 Use。'
+    invariant = tr.invariants.ruleCCapped
   } else if (c === 'participant') {
     invariantTone = 'amber'
-    invariant =
-      'Participant 角色在当前工作区本身就低于 editor：它既无权写上游 Thing，也无法拿到 Machine 的 Use（要求 atLeast: editor, here: true），因此在 Machine 上仅获只读 Read。'
+    invariant = tr.invariants.participant
   } else {
     invariantTone = 'teal'
-    invariant =
-      '所有者（Owner / Admin）继承全树最高权限：Admin 不受 Session Private 围栏拦截，可读取、使用并写入所有可见 Thing（txCheckWrite: allow）。'
+    invariant = tr.invariants.owner
   }
 
   const answerJson = JSON.stringify(
@@ -315,41 +313,41 @@ const evalResult = computed(() => {
 
 <template>
   <div class="pi-lab roam-access-lab">
-    <div class="pi-lab-presets" role="group" aria-label="权限与继承典型场景预设">
-      <span class="pi-lab-label">快速体验</span>
-      <Button @click="applyPreset('rule-c-machine')">Rule (c) vs here: true</Button>
-      <Button @click="applyPreset('private-fence')">Private 围栏阻断访客</Button>
-      <Button @click="applyPreset('device-lock')">Device Lock 穿透安静区</Button>
-      <Button @click="applyPreset('elevation-lift')">临时提权解除上限</Button>
+    <div class="pi-lab-presets" role="group" :aria-label="copy.presets.groupAria">
+      <span class="pi-lab-label">{{ copy.presets.label }}</span>
+      <Button @click="applyPreset('rule-c-machine')">{{ copy.presets.ruleCMachine }}</Button>
+      <Button @click="applyPreset('private-fence')">{{ copy.presets.privateFence }}</Button>
+      <Button @click="applyPreset('device-lock')">{{ copy.presets.deviceLock }}</Button>
+      <Button @click="applyPreset('elevation-lift')">{{ copy.presets.elevationLift }}</Button>
     </div>
 
     <div class="pi-lab-controls access-selectors">
       <div class="sel-group">
-        <span class="pi-lab-label">调用者身份</span>
+        <span class="pi-lab-label">{{ copy.callers.label }}</span>
         <SegmentedControl
           :value="caller"
-          aria-label="选择调用者身份视角"
+          :aria-label="copy.callers.aria"
           @value-change="onCallerChange"
         >
           <SegmentedControlIndicator />
-          <SegmentedControlItem value="owner">所有者 (Owner / Admin)</SegmentedControlItem>
-          <SegmentedControlItem value="session-editor">项目编辑者 (Human Editor)</SegmentedControlItem>
-          <SegmentedControlItem value="participant">项目访客 (Participant)</SegmentedControlItem>
-          <SegmentedControlItem value="session-agent">会话自有 Agent (agents · Editor)</SegmentedControlItem>
+          <SegmentedControlItem value="owner">{{ copy.callers.owner }}</SegmentedControlItem>
+          <SegmentedControlItem value="session-editor">{{ copy.callers.sessionEditor }}</SegmentedControlItem>
+          <SegmentedControlItem value="participant">{{ copy.callers.participant }}</SegmentedControlItem>
+          <SegmentedControlItem value="session-agent">{{ copy.callers.sessionAgent }}</SegmentedControlItem>
         </SegmentedControl>
       </div>
 
       <div class="sel-group">
-        <span class="pi-lab-label">目标 Thing</span>
+        <span class="pi-lab-label">{{ copy.things.label }}</span>
         <SegmentedControl
           :value="thing"
-          aria-label="选择目标 Thing 类型"
+          :aria-label="copy.things.aria"
           @value-change="onThingChange"
         >
           <SegmentedControlIndicator />
-          <SegmentedControlItem value="project-doc">项目规范文档 (Additive · Read/Edit)</SegmentedControlItem>
-          <SegmentedControlItem value="coding-tools">编码工具集 (override: true · Use/Edit)</SegmentedControlItem>
-          <SegmentedControlItem value="machine">本机执行环境 (Machine · here: true Use)</SegmentedControlItem>
+          <SegmentedControlItem value="project-doc">{{ copy.things.projectDoc }}</SegmentedControlItem>
+          <SegmentedControlItem value="coding-tools">{{ copy.things.codingTools }}</SegmentedControlItem>
+          <SegmentedControlItem value="machine">{{ copy.things.machine }}</SegmentedControlItem>
         </SegmentedControl>
       </div>
     </div>
@@ -358,62 +356,62 @@ const evalResult = computed(() => {
       <label class="pi-field-inline">
         <Switch
           :checked="sessionPrivate"
-          aria-label="将 Session 设为私有 Private"
+          :aria-label="copy.switches.privateAria"
           @checked-change="(v: boolean) => (sessionPrivate = v)"
         >
           <SwitchThumb />
         </Switch>
-        <span>Session 设为私有 (<code>Private</code>)</span>
+        <span>{{ copy.switches.privatePrefix }}<code>Private</code>{{ copy.switches.privateSuffix }}</span>
       </label>
 
       <label class="pi-field-inline">
         <Switch
           :checked="projectQuiet"
-          aria-label="关闭 Project 继承设为 Quiet Place"
+          :aria-label="copy.switches.quietAria"
           @checked-change="(v: boolean) => (projectQuiet = v)"
         >
           <SwitchThumb />
         </Switch>
-        <span>Project 关闭继承 (<code>showsThings = false</code>)</span>
+        <span>{{ copy.switches.quietPrefix }}<code>showsThings = false</code>{{ copy.switches.quietSuffix }}</span>
       </label>
 
       <label class="pi-field-inline">
         <Switch
           :checked="projectAlterThing"
-          aria-label="在 Project 禁用或覆盖该 Thing"
+          :aria-label="copy.switches.alterAria"
           @checked-change="(v: boolean) => (projectAlterThing = v)"
         >
           <SwitchThumb />
         </Switch>
-        <span>Project 禁用或覆盖该 Thing</span>
+        <span>{{ copy.switches.alterLabel }}</span>
       </label>
 
       <label class="pi-field-inline">
         <Switch
           :checked="devicePolicyLock"
-          aria-label="启用设备策略锁定 Device Policy lock: true"
+          :aria-label="copy.switches.lockAria"
           @checked-change="(v: boolean) => (devicePolicyLock = v)"
         >
           <SwitchThumb />
         </Switch>
-        <span>设备策略锁定 (<code>lock: true</code>)</span>
+        <span>{{ copy.switches.lockPrefix }}<code>lock: true</code>{{ copy.switches.lockSuffix }}</span>
       </label>
 
       <label class="pi-field-inline">
         <Switch
           :checked="elevationAdmin"
-          aria-label="授予临时提权 Elevation Admin"
+          :aria-label="copy.switches.elevationAria"
           @checked-change="(v: boolean) => (elevationAdmin = v)"
         >
           <SwitchThumb />
         </Switch>
-        <span>授予临时提权 (<code>Elevation Admin</code>)</span>
+        <span>{{ copy.switches.elevationPrefix }}<code>Elevation Admin</code>{{ copy.switches.elevationSuffix }}</span>
       </label>
     </div>
 
-    <section class="pi-lab-card" aria-label="三级工作区继承链路">
+    <section class="pi-lab-card" :aria-label="copy.cascadeAria">
       <div class="card-head">
-        <h4>三级工作区继承链路（ACCESSHERE · GLOBAL → PROJECT → SESSION）</h4>
+        <h4>{{ copy.cascadeTitle }}</h4>
         <span class="pi-chip blue">{{ evalResult.thingKindLabel }}</span>
       </div>
 
@@ -422,15 +420,11 @@ const evalResult = computed(() => {
           <div class="ws-head">
             <strong>Global</strong>
             <span class="pi-chip" :class="evalResult.thingHome === 'global' ? 'blue' : 'gray'">
-              {{ evalResult.thingHome === 'global' ? 'Thing 宿主' : '根空间' }}
+              {{ evalResult.thingHome === 'global' ? copy.nodes.thingHome : copy.nodes.rootWorkspace }}
             </span>
           </div>
           <p class="ws-desc">
-            {{
-              devicePolicyLock
-                ? 'Device Policy 签发 lock: true 强制策略锁'
-                : '默认种子 Thing 与全局 Admin 所有者作用域'
-            }}
+            {{ devicePolicyLock ? copy.nodes.globalLockedDesc : copy.nodes.globalDefaultDesc }}
           </p>
         </div>
 
@@ -464,22 +458,22 @@ const evalResult = computed(() => {
             >
               {{
                 evalResult.blockedAtProject
-                  ? '已阻断'
+                  ? copy.nodes.projectBlockedChip
                   : evalResult.overriddenAtProject
-                    ? 'override 覆盖'
+                    ? copy.nodes.projectOverrideChip
                     : projectQuiet
-                      ? 'Quiet Place'
-                      : '透传'
+                      ? copy.nodes.projectQuietChip
+                      : copy.nodes.projectPassChip
               }}
             </span>
           </div>
           <p class="ws-desc">
             {{
               caller === 'participant'
-                ? 'Participant 访客角色在此工作区挂接'
+                ? copy.nodes.projectParticipantDesc
                 : caller === 'session-editor'
-                  ? '人类 Editor 角色在此工作区挂接（无 Global 角色）'
-                  : '项目成员与本地规范文档作用域'
+                  ? copy.nodes.projectEditorDesc
+                  : copy.nodes.projectDefaultDesc
             }}
           </p>
         </div>
@@ -504,16 +498,20 @@ const evalResult = computed(() => {
               class="pi-chip"
               :class="evalResult.effectiveSessionPrivate ? 'violet' : 'forest'"
             >
-              {{ evalResult.effectiveSessionPrivate ? 'Private 围栏' : '常规继承' }}
+              {{
+                evalResult.effectiveSessionPrivate
+                  ? copy.nodes.sessionPrivateChip
+                  : copy.nodes.sessionNormalChip
+              }}
             </span>
           </div>
           <p class="ws-desc">
             {{
               evalResult.autoMarkedPrivate
-                ? '因 Session Agent 在上游获 Elevation Admin，closeOutside() 自动挂起 Private 围栏'
+                ? copy.nodes.sessionAutoPrivateDesc
                 : caller === 'session-agent'
-                  ? '会话自有 Agent (Editor) 运行于此边界内部'
-                  : 'accessHere 最终裁决点'
+                  ? copy.nodes.sessionAgentDesc
+                  : copy.nodes.sessionDefaultDesc
             }}
           </p>
         </div>
@@ -523,7 +521,7 @@ const evalResult = computed(() => {
     <div class="pi-lab-grid-2">
       <section class="pi-lab-card" aria-live="polite">
         <div class="card-head">
-          <h4>ACCESSHERE 实时计算结果 (ANSWER)</h4>
+          <h4>{{ copy.answerTitle }}</h4>
           <span class="pi-chip" :class="evalResult.denied ? 'rose' : 'forest'">
             {{ evalResult.denied ? 'denied' : 'allowed' }}
           </span>
@@ -560,7 +558,7 @@ const evalResult = computed(() => {
                 {{ tick }}
               </span>
               <span v-if="evalResult.grantedTicks.length === 0" class="pi-chip rose">
-                无（空集合）
+                {{ copy.emptyTicks }}
               </span>
             </div>
           </div>
@@ -571,33 +569,33 @@ const evalResult = computed(() => {
 
       <section class="pi-lab-card oracle-card">
         <div class="card-head">
-          <h4>ZERO EXISTENCE ORACLE（零存在性预言机）</h4>
+          <h4>{{ copy.oracle.title }}</h4>
           <span class="pi-chip" :class="evalResult.denied ? 'rose' : 'gray'">
-            {{ evalResult.denied ? '当前触发统一 denied' : '拒访时激活保护' }}
+            {{ evalResult.denied ? copy.oracle.activeChip : copy.oracle.standbyChip }}
           </span>
         </div>
         <p class="oracle-copy">
-          无论目标 Thing 是<strong>根本不存在（missing）</strong>、在 Project 被<strong>安静区或覆盖隐藏（hidden）</strong>，还是调用者被 <strong>Private 围栏拒之门外（unauthorized）</strong>，Pi Roam 对外只返回完全一致的 <code>denied</code> 错误码与空载荷。
+          {{ copy.oracle.copyPrefix }}<strong>{{ copy.oracle.missingStrong }}</strong>{{ copy.oracle.mid1 }}<strong>{{ copy.oracle.hiddenStrong }}</strong>{{ copy.oracle.mid2 }}<strong>{{ copy.oracle.unauthStrong }}</strong>{{ copy.oracle.mid3 }}<code>denied</code>{{ copy.oracle.copySuffix }}
         </p>
         <div class="oracle-matrix">
           <div class="oracle-row">
-            <span class="pi-chip gray">missing (ID 不存在)</span>
+            <span class="pi-chip gray">{{ copy.oracle.rowMissing }}</span>
             <span aria-hidden="true">→</span>
             <span class="pi-chip rose">denied</span>
           </div>
           <div class="oracle-row">
-            <span class="pi-chip amber">hidden (Quiet Place / 隐藏)</span>
+            <span class="pi-chip amber">{{ copy.oracle.rowHidden }}</span>
             <span aria-hidden="true">→</span>
             <span class="pi-chip rose">denied</span>
           </div>
           <div class="oracle-row">
-            <span class="pi-chip violet">unauthorized (Private 拦截)</span>
+            <span class="pi-chip violet">{{ copy.oracle.rowUnauthorized }}</span>
             <span aria-hidden="true">→</span>
             <span class="pi-chip rose">denied</span>
           </div>
         </div>
         <p class="oracle-foot">
-          因此无权访客或恶意扩展无法通过探测错误差异来反推私有工作区或隐藏插件的存在。
+          {{ copy.oracle.foot }}
         </p>
       </section>
     </div>
@@ -611,7 +609,7 @@ const evalResult = computed(() => {
       :class="`tone-${evalResult.invariantTone}`"
       aria-live="polite"
     >
-      <strong>权限继承裁决：</strong>{{ evalResult.invariant }}
+      <strong>{{ copy.invariantPrefix }}</strong>{{ evalResult.invariant }}
     </motion.div>
   </div>
 </template>
